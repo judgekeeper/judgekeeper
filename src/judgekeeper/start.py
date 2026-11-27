@@ -966,6 +966,9 @@ def _read_label_studio(result: find.Result, metric: str | None) -> RecordList:
         raise StartError(text, f"run `{{command}} {_braces(flag_word('--metric', e.names[0]))}`.",
                          "--metric") from None
     except NoAnswerKey as e:
+        if "steps" in e.keys:  # agent runs, for `steps`
+            raise StartError(STEPS_EXPORT.format(file=result.rel), STEPS_EXPORT_NEXT.format(
+                command=textio.program(f"steps {path_word(str(result.path))}"))) from None
         raise StartError(
             str(e).replace(str(result.path), result.rel),
             "name the answer `output`, `answer` or `response` in each task's data, then run "
@@ -1684,6 +1687,10 @@ def reads_in(folder: Path, stay: bool = False) -> Path:
     return root
 
 
+STEPS_EXPORT = ("{file} is a Label Studio export of agent runs (its tasks hold steps), not of "
+                "answers.")
+STEPS_EXPORT_NEXT = ("to see how often your agent-as-a-judge agrees with the marks in it, run "
+                     "`{command}`.")
 ITS_COLUMNS = ". Its columns are {names}"  # a table judgekeeper can't read: what it holds
 MOST_COLUMNS = 8  # columns named; more are counted
 
