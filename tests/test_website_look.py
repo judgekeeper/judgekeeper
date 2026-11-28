@@ -870,10 +870,10 @@ GUIDE_STEPS = {
                       "you disagree. Too early to tell? Mark more."), ["judgekeeper mark"]),
         ("Fix.", ("Get the answers it got wrong and write a better rule. Grade the marked answers "
                   "again with the new rule, and judgekeeper tests it on marks kept aside."),
-         ["judgekeeper fix", "judgekeeper fix new-results.json"]),
+         ["judgekeeper fix", "judgekeeper fix <new results file>"]),
         ("Re-check.", ("Changed its model or rule? Grade your marked answers again and see if it "
                        "still agrees with you. No new marking."),
-         ["judgekeeper check new-results.json"])],
+         ["judgekeeper check <new results file>"])],
     "ai-check": [
         ("Read.", ("Run it in your project folder. Mark each answer Pass or Fail, and add a "
                    "reason to the failed ones."), ["judgekeeper"]),
@@ -1576,7 +1576,7 @@ def test_testing_a_new_rule_is_said_for_every_eval_tool():
     meta = [el.attrs["content"] for el in parse(HOME).iter()
             if el.tag == "meta" and "description" in el.attrs.get("name", "")
             + el.attrs.get("property", "")]
-    short = ("judgekeeper checks your AI agent or chatbot with human judgment. You mark what's "
+    short = ("judgekeeper checks AI agents and chatbots with human judgment. You mark what's "
              "right, and it shows how often an agent-as-a-judge or an LLM-as-a-judge (an AI "
              "model that grades another model's work) agrees with you, and where it goes wrong.")
     assert meta == [short + (" Read. Measure. Fix. Re-check. Open source; it reads "
@@ -1587,7 +1587,7 @@ def test_testing_a_new_rule_is_said_for_every_eval_tool():
     assert "promptfoo" not in _flat(_by_id(HOME, "tab-fix"))
     (step,) = [_flat(li) for li in _all(_by_id(GUIDE, "results"), "li")
                if _flat(li).startswith("Fix.")]
-    assert "judgekeeper fix new-results.json" in step
+    assert "judgekeeper fix <new results file>" in step
     assert "Grade the marked answers again with the new rule" in step
     assert "judgekeeper tests it on marks kept aside" in step
     assert "Testing works with" not in step

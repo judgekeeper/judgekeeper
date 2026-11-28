@@ -88,6 +88,7 @@ def _all_commands():
 
 @pytest.mark.parametrize("argv", list(_all_commands()))
 def test_every_command_on_the_site_parses(argv):
+    argv = re.sub(r"<[a-z][^<>]*>", "results.csv", " ".join(argv)).split()  # one file named
     if len(argv) == 1 and argv[0] in _subcommands():
         return  # a mention of a command by name in a sentence, such as `judgekeeper fix`
     try:
