@@ -30,7 +30,8 @@ def _written(here, capsys, step: dict) -> tuple[int, str, list[str]]:
     assert UNEXPECTED not in out + err, out + err
     if code != 0:
         return code, out + err, []
-    tasks = json.loads((here / ".judgekeeper/steps/label-these.json").read_text("utf-8"))
+    written = here / ".judgekeeper/steps/label-these.json"
+    tasks = json.loads(written.read_text(encoding="utf-8"))
     return code, out + err, [s["content"] for s in tasks[0]["data"]["steps"]]
 
 
