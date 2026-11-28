@@ -64,9 +64,9 @@ def test_the_sitemap_lists_every_page():
         url = "https://www.judgekeeper.com/" + ("" if name == "index.html" else name)
         assert url in locs, url
     assert sitemap.count("<lastmod>") == sitemap.count("<loc>") == 4
-    assert sitemap.count("<lastmod>2026-11-13</lastmod>") == 2  # home and the Guide
-    assert "start.html</loc><lastmod>2026-11-13</lastmod>" in sitemap
-    assert "judgekeeper.com/</loc><lastmod>2026-11-13</lastmod>" in sitemap
+    assert sitemap.count("<lastmod>2026-11-28</lastmod>") == 4  # each page's last change
+    assert "start.html</loc><lastmod>2026-11-28</lastmod>" in sitemap
+    assert "judgekeeper.com/</loc><lastmod>2026-11-28</lastmod>" in sitemap
 
 
 # Commands
