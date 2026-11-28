@@ -281,6 +281,11 @@ class FrontTalk(start.Talk):
         self.unanswered = False  # it stopped at a question it can't ask (no terminal)
         self.step: str | None = None  # said before the first line, when there is one (go)
         self.find_said = False  # "Step 1 of 4: Read" was said in this run
+        # while a comparison is to be said (hold_next): the run's Next paragraph, what comes
+        # after it and the blank lines before it, held until it is known whether the
+        # comparison has a Next of its own
+        self.held: list[str] | None = None
+        self.held_next = False  # a Next: line is among them
         self.path_said = False  # path_lines were said in this run
         self.switched: str | None = None  # _switched_line, said once
         self.nested: str | None = None  # _nested_here with no grades, said once (_say_nested)
@@ -425,9 +430,43 @@ class FrontTalk(start.Talk):
         return ("--labels", start.path_word(self.labels))
 
     def say(self, text: str = "") -> None:
+        if self.held is not None and not self.quiet:
+            if self.held_next or not text or text.startswith("Next:"):
+                self.held.append(text)
+                self.held_next = self.held_next or text.startswith("Next:")
+                return
+            blanks, self.held = self.held, []  # a line before any Next: the blanks go first
+            for line in blanks:
+                super().say(line)
         if text:  # Find says something: under its step label
             self.say_step()
         super().say(text)
+
+    def hold_next(self) -> None:
+        """From here, the run's Next paragraph is held (release)."""
+        self.held, self.held_next = [], False
+
+    def release(self, own_next: bool = False, first: list[list[str]] = ()) -> None:
+        """Say what was held: without its Next paragraph when what is said after it has a Next
+        of its own (`own_next`), after the paragraphs `first`."""
+        held, self.held, self.held_next = self.held or [], None, False
+        if own_next and any(line.startswith("Next:") for line in held):
+            at = next(i for i, line in enumerate(held) if line.startswith("Next:"))
+            end = next((i for i in range(at, len(held)) if not held[i]), len(held))
+            held = held[:at] + held[end:]
+        for para in first:
+            self.say()
+            for line in para:
+                self.para(line)
+        for line in held:
+            self.say(line)
+
+    def _input(self, prompt: str) -> str:
+        if self.held is not None and not self.held_next:  # never a question under held lines
+            blanks, self.held = self.held, []
+            for line in blanks:
+                start.Talk.say(self, line)
+        return super()._input(prompt)
 
     def say_step(self) -> None:
         """The step label waiting to be said (`step`), once, before Find's first line."""
@@ -571,22 +610,28 @@ def _run(talk: FrontTalk, path: Path, wait: bool, marking: bool) -> int:
     # with --before or in CI the comparison alone sets the exit code: a gate never stops on
     # marks no one in it can give
     gate = talk.before is not None or page.in_ci()
+    if seen is not None:
+        talk.hold_next()  # one Next line in all: _say_change says which
     try:
-        code = _graded(talk, ws, found, mapped, wait, marking)
-    except Stop as e:  # said why: the change is said after it, and nothing is written but
-        if seen is None or talk.other_eval:  # at the usual end (every answer marked)
+        try:
+            code = _graded(talk, ws, found, mapped, wait, marking)
+        except Stop as e:  # said why: the change is said after it, and nothing is written but
+            if seen is None or talk.other_eval:  # at the usual end (every answer marked)
+                raise
+            said = _say_change(talk, ws, seen, write=e.ended, gate=gate)
+            if gate and e.code in (0, EXIT_QUESTION):  # a question left unanswered with nothing
+                # compared is 3, as without a gate: a pipeline never passes on nothing
+                nothing = talk.unanswered and _baseline(talk, ws, seen) is None
+                return said or (EXIT_QUESTION if nothing else 0)
+            if said is not None and e.code in (0, EXIT_QUESTION):
+                raise Stop(said) from None
             raise
-        said = _say_change(talk, ws, seen, write=e.ended, gate=gate)
-        if gate and e.code in (0, EXIT_QUESTION):  # a question left unanswered with nothing
-            # compared is 3, as without a gate: a pipeline never passes on nothing
-            nothing = talk.unanswered and _baseline(talk, ws, seen) is None
-            return said or (EXIT_QUESTION if nothing else 0)
-        if said is not None and e.code in (0, EXIT_QUESTION):
-            raise Stop(said) from None
-        raise
-    if seen is None:
-        return code
-    said = _say_change(talk, ws, seen, gate=gate)
+        if seen is None:
+            return code
+        said = _say_change(talk, ws, seen, gate=gate)
+    finally:
+        if talk.held is not None:  # stopped before the comparison: what was held is said
+            talk.release()
     if gate and code in (0, EXIT_QUESTION):
         return said or 0
     return code if said is None else said
@@ -624,10 +669,18 @@ def _say_change(talk: FrontTalk, ws: Workspace, seen: before_after.Look,
         seen = dataclasses.replace(seen, restarted=False)  # the back line says why: one story
     paragraphs, code = seen.paragraphs(c, gate)  # gate: --before or CI (run)
     kept = write and not talk.noted and not seen.keep and ws.start.is_file()
-    for para in paragraphs:
+    if not kept:  # a run that keeps nothing is no starting point
+        paragraphs = [[line.replace(before_after.STARTING_POINT, "") for line in para]
+                      for para in paragraphs]
+    # one Next line, last: the comparison's own when it has one, else the run's, said after
+    # the comparison (or the new starting point, RESTARTED, when nothing was compared)
+    own_next = any(line.startswith("Next:") for para in paragraphs for line in para)
+    first = [] if own_next else paragraphs
+    talk.release(own_next, first)
+    for para in [] if first else paragraphs:
         talk.say()
-        for line in para:  # a run that keeps nothing is no starting point
-            talk.para(line if kept else line.replace(before_after.STARTING_POINT, ""))
+        for line in para:
+            talk.para(line)
     if kept:
         before_after.write(ws, seen.before, seen.now, seen.setup)
     return code
