@@ -62,7 +62,11 @@ LINKS = (PRINTED, BROWSER_ENV, ASKED)
 
 
 class MarksError(OSError):
-    """A mark can't be written: the folder or the file is a link."""
+    """A mark can't be written: the folder or the file is a link (`link`; `hard`: a file
+    with a second name)."""
+
+    link: Path | None = None
+    hard: bool = False
 
 
 def header(*, judge: dict, pool: dict, results: list) -> dict:
@@ -145,19 +149,31 @@ def _line(data: dict) -> str:
             .replace("\u2029", "\\u2029") + "\n")
 
 
-def _refused(link: Path, hard: bool = False) -> MarksError:
-    """The MarksError that names `link` (`hard`: a file with a second name), from this folder
-    when it is inside it, in the words start_label.refuse_links uses."""
+def _refused(link: Path, hard: bool = False, base: Path | None = None) -> MarksError:
+    """The MarksError that names `link` (`hard`: a file with a second name), from `base` (this
+    folder when None) when it is inside it, in the words start_label.refuse_links uses."""
     try:
-        shown = os.path.relpath(link)
+        shown = os.path.relpath(os.path.abspath(link), base)
     except ValueError:  # Windows: on another drive
         shown = str(link)
     if shown.startswith(".."):
         shown = str(link)
     what = ("is linked to another file" if hard else
             f"is a link to another {'folder' if os.path.isdir(link) else 'file'}")
-    return MarksError(f"{shown} {what}. judgekeeper does not write through links. Remove it, "
-                      "then try again.")
+    error = MarksError(f"{shown} {what}. judgekeeper does not write through links. Remove it, "
+                       "then try again.")
+    error.link, error.hard = Path(os.path.abspath(link)), hard
+    return error
+
+
+def said_from_project(error: MarksError, path: Path) -> str:
+    """`error`'s words with its link named from the project whose .judgekeeper/ holds `path`:
+    a page runs from another folder (background.start), so its own would be a full path."""
+    top = next((f.parent for f in Path(os.path.abspath(path)).parents if f.name == WORKSPACE),
+               None)
+    if error.link is None or top is None:
+        return str(error)
+    return str(_refused(error.link, error.hard, top))
 
 
 def refuse_links_in(folder: Path) -> None:

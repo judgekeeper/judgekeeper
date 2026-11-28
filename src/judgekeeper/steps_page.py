@@ -860,12 +860,24 @@ def stop(given: Path) -> int:
              "after 30 minutes without use.")
         return steps.EXIT_NEEDS_YOU
     else:
-        saved = " Your marks are saved." if (ws.dir / steps.FOLDER / MARKS_FILE).is_file() else ""
-        _say(f"Closed the marking page.{saved}")
+        _say(f"Closed the marking page.{_saved(ws.dir / steps.FOLDER / MARKS_FILE)}")
     _say()
     command = steps._command(*typed, *again) if typed else steps._command(str(given), None)
     _say("Next: " + NEXT_CONTINUE.format(command=command))
     return steps.EXIT_OK
+
+
+def _saved(path: Path) -> str:
+    """What --stop says of the marks in `path`: saved, or why the page could not save them
+    (a link there, as marks.append refuses it); nothing with no marks file."""
+    if not path.is_file():
+        return ""
+    try:
+        marks.refuse_links_in(path.parent)
+        marks.refuse_link(path)
+    except marks.MarksError as e:
+        return f" Marks can't be saved: {e}"
+    return " Your marks are saved."
 
 
 def project_of(given: Path) -> Path:

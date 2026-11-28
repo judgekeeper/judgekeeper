@@ -36,7 +36,7 @@ from socketserver import TCPServer
 from urllib.parse import parse_qs, urlencode, urlsplit
 
 from judgekeeper.anchors import LABELS
-from judgekeeper.marks import LINKS, PRINTED
+from judgekeeper.marks import LINKS, PRINTED, MarksError, said_from_project
 from judgekeeper.normalise import ERROR, Normaliser, UnmappedValue
 from judgekeeper.redact import item_key, visible_value
 from judgekeeper.table import (
@@ -972,6 +972,9 @@ def _handler(server: LabelServer):
             except (TypeError, KeyError) as e:  # a damaged file in .judgekeeper/
                 self._json(400, {"error": f"not saved: a file in .judgekeeper/ is damaged "
                                           f"({type(e).__name__})"})
+                return
+            except MarksError as e:  # a link where marks go: its own words say why
+                self._json(500, {"error": said_from_project(e, server.session.out)})
                 return
             except OSError as e:
                 self._json(500, {"error": describe_os_error(e)
