@@ -1,5 +1,21 @@
 # Changelog
 
+## Unreleased
+
+- With a Label Studio prediction or a check in code, the lines that say "your check" no longer break early, and the "Old check" and "New check" heads of `check`'s table line up with their numbers.
+- `check` names the side that got better in its first line ("..., and it agrees with you more on the answers you passed."), or says "Compared with before: better." when both did. It said only "no drop bigger than 20 percentage points" while its table said Better.
+- `judgekeeper mark` after your answers were graded again says "Your numbers still use the grades ...": it prints no numbers below.
+- A run that stops at a question it can't ask (in CI) no longer says "This run is the new starting point.": it keeps nothing. The run that answers it says so.
+- A results file written again with other questions, before any mark, says it holds other questions than "the answers read before", not "the answers you marked".
+- One records file that could not be read is named in the error, not "none of the records files". A file with one damaged line names that line once.
+- `fix` names your file's `id` column too in "Save the new grades in a file like your first one, with its column names (...)".
+- `judgekeeper steps`: a step whose role is a number says the role "is not text", not "has no role or name"; `--reviewer` with no file of that name says "There is no file named ... here."; and it says "1 run", not "1 runs".
+- Two agent-as-a-judges whose names look like keys, both shown as "[REDACTED]", now say which is which: "(1 of 2 with a hidden name)".
+- An error's Next line, the "Stopped." line after Ctrl-C and the busy-page line say `--port` before `--no-browser`, as every other line does.
+- `judgekeeper steps` with a missing runs file, and a link refused in `.judgekeeper/`, start with the version line. The link error and the errors about a labels file put the command in backticks.
+- Both marking pages answer a request whose body is not JSON with "expected a JSON object", not the JSON reader's own message.
+- The reference says when `check` says whether your check moved, what a `--before` run keeps, and that a number or code in the answer that changed on every row is left out.
+
 ## 1.5.0 (2026-11-28)
 
 - `judgekeeper steps runs.jsonl` now opens a page in your browser where you mark each agent run: click its first wrong step, or "All steps are fine", then Next. Keys: `1` to `9` for steps 1 to 9, `0` for all fine, Enter or `→` for Next, `Z` for Undo. The runs come in one random order, the same for the same runs file, and you see your agent-as-a-judge's picks only on the result page.
