@@ -3039,7 +3039,8 @@ def _marking(talk: FrontTalk, ws: Workspace, found: start.Found, wait: bool, sav
     about = elsewhere  # the file the numbers are about, when not the one read (path_lines)
     if not (first or changed or marked_on or grades or elsewhere) and found.tool in FILE_TOOLS and \
             (read := _newest_path(found)) is not None and project.rewritten(ws.root, read):
-        talk.para(project.REWRITTEN.format(file=textio.line_path(read)))  # never one pool
+        talk.para((project.REWRITTEN if _has_marks(ws) else project.REWRITTEN_UNMARKED).format(
+            file=textio.line_path(read)))  # never one pool
         talk.other_eval = True  # its grades are not compared either
         if project.numbered_ids_kept(ws.root, read):  # the same questions, or another eval
             talk.para(before_after.NUMBERED_IDS)
