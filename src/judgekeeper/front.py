@@ -618,11 +618,12 @@ def _say_change(talk: FrontTalk, ws: Workspace, seen: before_after.Look,
     if talk.went_back and seen.restarted and not (seen.only_grades or seen.older):
         seen = dataclasses.replace(seen, restarted=False)  # the back line says why: one story
     paragraphs, code = seen.paragraphs(c, gate)  # gate: --before or CI (run)
+    kept = write and not talk.noted and not seen.keep and ws.start.is_file()
     for para in paragraphs:
         talk.say()
-        for line in para:
-            talk.para(line)
-    if write and not talk.noted and not seen.keep and ws.start.is_file():
+        for line in para:  # a run that keeps nothing is no starting point
+            talk.para(line if kept else line.replace(before_after.STARTING_POINT, ""))
+    if kept:
         before_after.write(ws, seen.before, seen.now, seen.setup)
     return code
 

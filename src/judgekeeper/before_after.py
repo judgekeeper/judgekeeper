@@ -58,6 +58,7 @@ NOTHING_GRADED = ("No question has a Pass or Fail grade in both results, so ther
                   "compare.")
 NOTHING_GRADED_NEXT = ("Next: check why your LLM-as-a-judge gave no Pass or Fail grade, then run "
                        "your eval again.")
+STARTING_POINT = " This run is the new starting point."  # left out when nothing is kept
 RESTARTED = ("Your LLM-as-a-judge setup changed since the last results, so there is nothing to "
              "compare yet. This run is the new starting point.")
 OTHER_SETUP = ("The two results were graded by different LLM-as-a-judge setups (the model, rule "
