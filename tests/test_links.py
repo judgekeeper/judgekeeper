@@ -56,7 +56,7 @@ def test_the_link_stop_names_the_program_as_typed(tmp_path, capsys, pages, monke
     monkeypatch.setattr(textio, "_typed", "venv/bin/judgekeeper")
     code, _, err = _run(capsys, project)
     assert code == 2
-    assert "Remove it, then run venv/bin/judgekeeper again." in " ".join(err.split()), err
+    assert "Remove it, then run `venv/bin/judgekeeper` again." in " ".join(err.split()), err
 
 
 @pytest.mark.parametrize("name", ["pool.jsonl", "result.html", "start.json"])
@@ -70,7 +70,7 @@ def test_a_link_in_the_folder_stops_it_and_changes_nothing(
     code, _, err = _run(capsys, project)
     assert code == 2 and pages[0] == []
     assert (f".judgekeeper/{name} is a link to another file. judgekeeper does not write "
-            "through links. Remove it, then run judgekeeper again.") in err
+            "through links. Remove it, then run `judgekeeper` again.") in err
     assert victim.read_text(encoding="utf-8") == VICTIM
     assert sorted(p.name for p in (project / ".judgekeeper").iterdir()) == [name]
 
@@ -174,7 +174,7 @@ def test_a_hard_linked_page_log_is_said_as_the_symlink_case_is(tmp_path, capsys,
     code, out, err = _run(capsys, project)
     assert code == 2 and pages[0] == []
     assert (".judgekeeper/page.log is linked to another file. judgekeeper does not write "
-            "through links. Remove it, then run judgekeeper again.") in err
+            "through links. Remove it, then run `judgekeeper` again.") in err
     assert "what went wrong is in" not in out + err
     assert victim.read_text(encoding="utf-8") == VICTIM
 
@@ -208,7 +208,7 @@ def test_every_command_refuses_a_linked_judgekeeper_folder(tmp_path, monkeypatch
     out, err = capsys.readouterr()
     assert code == 2, out + err
     assert ("error: .judgekeeper is a link to another folder. judgekeeper does not write "
-            "through links. Remove it, then run judgekeeper again.") in err
+            "through links. Remove it, then run `judgekeeper` again.") in err
     assert "Next:" not in out  # the command never started
     assert _snapshot(victim / ".judgekeeper") == before
 

@@ -248,6 +248,7 @@ TO_MARK_IT = "To mark it, put it in a folder of its own and run `{program}` ther
 OTHER_EVAL_NEXT = "put {file} in a folder of its own, then run `{program}` there."
 REWRITTEN = ("{file} now holds other questions than the answers you marked, so it looks like "
              "another eval. Its answers are not added to the ones you mark.")
+REWRITTEN_UNMARKED = REWRITTEN.replace("the answers you marked", "the answers read before")
 
 
 def rewritten(store: Path, path: Path) -> bool:

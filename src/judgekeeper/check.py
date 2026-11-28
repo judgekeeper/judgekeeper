@@ -89,6 +89,9 @@ RESULT = {"worse": "Compared with before: worse. Your new LLM-as-a-judge agrees 
                        "LLM-as-a-judge agrees with you less."),
           "no_drop": (f"Compared with before: no drop bigger than {NO_DROP} percentage points "
                       "for your new LLM-as-a-judge.")}
+# no drop, with the side that rose; both rose: better (result_line)
+ROSE_ON = ", and it agrees with you more on the answers you {side}."
+BOTH_ROSE = "Compared with before: better. Your new LLM-as-a-judge agrees with you more."
 # worse, with the side or sides that dropped (result_line)
 WORSE_ON = "Compared with before: worse. Your new LLM-as-a-judge agrees with you less on "
 TABLE_WORDS = {"worse": "Worse", "not_sure": "Not sure", "no_drop": "No big drop",
@@ -1008,7 +1011,7 @@ def outcome(g: dict) -> str | None:
 def table_lines(g: dict) -> list[str]:
     """The small table: per group, how many of the person's marks the old and the new judge
     agreed with, and the group's outcome word; a group with no mark re-checked says so."""
-    head, old, new = TABLE_HEAD
+    head, old, new = (grader_words.swap(x) for x in TABLE_HEAD)  # lined up as said
     lines = [f"{head:<{COLUMNS[0]}}{old:<{COLUMNS[1]}}{new}"]
     for key, said, _ in SIDES:
         x = g[key]
@@ -1099,9 +1102,14 @@ def moved_line(g: dict, drop: int | None) -> str | None:
 
 def result_line(g: dict) -> str | None:
     """The check's headline (RESULT); worse names the side or sides that dropped, with how
-    many of its marks the new judge agrees with, and the old one did."""
+    many of its marks the new judge agrees with, and the old one did; no drop names the side
+    that rose (BOTH_ROSE: both did)."""
     kind = outcome(g)
     worse = [(key, g[key]) for key, _, _ in SIDES if g[key]["n"] and g[key]["verdict"] == "worse"]
+    rose = [key for key, _, _ in SIDES if g[key]["n"] and g[key]["verdict"] == "better"]
+    if kind == "no_drop" and rose:  # the table says Better there: so does the first line
+        return BOTH_ROSE if len(rose) == len(SIDES) else (
+            RESULT[kind].removesuffix(".") + ROSE_ON.format(side=rose[0]))
     if kind != "worse" or not worse:
         return RESULT.get(kind) if kind else None
     def on(key, x):

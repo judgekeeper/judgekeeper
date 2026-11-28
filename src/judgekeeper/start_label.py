@@ -62,9 +62,9 @@ GITIGNORE = ("# judgekeeper's files hold your answers. Commit them only if your 
 # The exact text of an earlier .gitignore, by its SHA-256 (its first line has older words)
 OLD_GITIGNORE_SHA256 = "fbefa615c803cdd5410b6da92a3d848d329dcb64930a47830f9e834fa4d44663"
 LINK = ("{path} is a link to another {kind}. judgekeeper does not write through links. "
-        "Remove it, then run {program} again.")
+        "Remove it, then run `{program}` again.")
 HARD_LINK = ("{path} is linked to another file. judgekeeper does not write through links. "
-             "Remove it, then run {program} again.")
+             "Remove it, then run `{program}` again.")
 SAVED_NOTE = ("Saved in {folder}/. It holds your answers' text: commit it only if your data "
               "may live in your repo.")
 

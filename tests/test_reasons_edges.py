@@ -229,7 +229,7 @@ def test_a_ctrl_c_while_the_commands_load_names_the_program_and_flags(capsys, mo
     assert entry.main(["--no-browser", "--port", "9642"]) == 130
     out = capsys.readouterr().out
     assert out.splitlines()[-2:] == [
-        "Stopped.", "Next: run `venv/bin/judgekeeper --no-browser --port 9642` when you want to continue."]
+        "Stopped.", "Next: run `venv/bin/judgekeeper --port 9642 --no-browser` when you want to continue."]
 
 
 def test_the_entry_leaves_ctrl_c_as_it_found_it():

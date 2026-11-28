@@ -2008,6 +2008,13 @@ def table_columns(ws: Workspace) -> tuple[str, ...]:
     return TABLE_COLUMNS
 
 
+def _kept_columns(ws: Workspace) -> tuple[str, ...]:
+    """The columns the new grades keep: table_columns, then the first file's own id column
+    when it has one (marked-answers.csv carries it)."""
+    own = _id_column(ws)
+    return (*table_columns(ws), *([own] if own else []))
+
+
 def _id_column(ws: Workspace) -> str | None:
     """The first results file's own id column as written in it (`id`, `ID`...), or None."""
     from judgekeeper.table import column_name, columns
@@ -2180,7 +2187,7 @@ def _next_regrade(talk: Talk, ws: Workspace, tool: str | None, first: str | None
     steps = (regrade_steps(ws, talk.program("fix"), away=talk.away()) if tool == "promptfoo"
              else None)
     talk.para(steps or regrade_line(tool, talk.run(NEW_RECORDS), _first_file(ws),
-                                    table_columns(ws) if tool == "table" else TABLE_COLUMNS))
+                                    _kept_columns(ws) if tool == "table" else TABLE_COLUMNS))
     if steps:  # a ready config: the steps above are the whole way
         for line in not_a_column(ws):
             talk.para(line)

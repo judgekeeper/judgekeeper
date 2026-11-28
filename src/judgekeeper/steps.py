@@ -222,7 +222,12 @@ def read_runs(path: Path) -> list[Run]:
                              "{\"role\": ..., \"content\": ...}).")
         out = []
         for k, step in enumerate(steps, 1):
-            role = step.get("role") or step.get("name") if isinstance(step, dict) else None
+            which = next((w for w in ("role", "name") if step.get(w) not in (None, "")),
+                         None) if isinstance(step, dict) else None
+            role = step[which] if which else None
+            if which and not isinstance(role, str):
+                raise StepsError(f"Step {k} on line {number} of {path.name} has a {which} that "
+                                 "is not text.")
             if not isinstance(role, str) or not role.strip():
                 raise StepsError(f"Step {k} on line {number} of {path.name} has no role or "
                                  "name.")
@@ -633,6 +638,17 @@ def _say(text: str = "") -> None:
     say(text)
 
 
+def _hidden_tags(names: list[str]) -> dict[str, str]:
+    """For names said alike because a key in them is hidden (scrub), which one each is:
+    " (2 of 3 with a hidden name)"; no tag for a name said as it is."""
+    alike: dict[str, list[str]] = {}
+    for name in names:
+        if scrub(name) != name:
+            alike.setdefault(scrub(name), []).append(name)
+    return {name: f" ({i} of {len(group)} with a hidden name)"
+            for group in alike.values() if len(group) > 1 for i, name in enumerate(group, 1)}
+
+
 def _pct(w: dict) -> str:
     """"80% (12 of 15; between 55% and 93%)"."""
     pct = textio.percent
@@ -643,15 +659,16 @@ def _num(x: float) -> str:
     return f"{x:.2f}"
 
 
-def _reviewer_lines(name: str, r: dict, marks: bool = False) -> list[str]:
+def _reviewer_lines(name: str, r: dict, marks: bool = False, hidden: str = "") -> list[str]:
     """One agent-as-a-judge's numbers as lines: against the people marking a Label Studio
-    export, or against the person's own `marks` from the page."""
+    export, or against the person's own `marks` from the page. `hidden`: which of the names
+    said alike it is (_hidden_tags)."""
     run, step = r["run_level"], r["step_level"]
     people, say = ("you", "you say") if marks else ("the people marking", "the people marking say")
     need = run["needed_of_each_kind"]
     compared = plural(r["runs_compared"], "run")
     who = ("Your agent-as-a-judge" if name == DEFAULT_REVIEWER  # the default name: never said
-           else f'Agent-as-a-judge "{scrub(name)}"')  # a name from the data: a key hidden
+           else f'Agent-as-a-judge "{scrub(name)}"{hidden}')  # a name from the data: a key hidden
     lines = [f"{who} against your marks, on {compared} both marked:" if marks
              else f"{who} against the people marking, on {compared} both labelled:"]
     for what, key, n in (("went wrong", "tpr", run["n_wrong"]),
@@ -668,7 +685,8 @@ def _reviewer_lines(name: str, r: dict, marks: bool = False) -> list[str]:
     else:
         lines.append("  Kappa: too few runs of one kind for a number.")
     lines.append(f"How often your agent-as-a-judge finds the same first wrong step as {people}, "
-                 f"on the {step['n']} runs {'you both' if marks else 'both'} say went wrong:")
+                 f"on the {plural(step['n'], 'run')} {'you both' if marks else 'both'} say "
+                 "went wrong:")
     if step["same"]:
         lines.append(f"  The same first wrong step: {_pct(step['same'])}.")
         lines.append(f"  Within one step: {_pct(step['within_one'])}.")
@@ -710,6 +728,8 @@ def run(path: str | None = None, reviewer: str | None = None, model: str | None 
         from judgekeeper import steps_page
 
         return steps_page.stop(Path(path if path is not None else "."))
+    _say(f"judgekeeper {__version__}")  # first, errors too, as every run says it
+    _say()
     given = Path(path if path is not None else ".")
     if not given.exists():
         raise StepsError(no_such(str(given)))
@@ -725,8 +745,6 @@ def run(path: str | None = None, reviewer: str | None = None, model: str | None 
     if file.suffix.lower() == ".csv":
         raise StepsError(FLAT_EXPORT.format(name=file.name))
     shown = str(given)
-    _say(f"judgekeeper {__version__}")
-    _say()
     if page.get("new"):
         from judgekeeper.steps_page import NEW_ANSWERS_ONLY
 
@@ -842,7 +860,11 @@ def _picks(guesses: dict, reviewer: str | None, model: str | None
     when one is named (the names are all of them, also then)."""
     given: dict = {}
     if reviewer is not None:
-        if textio.not_a_file(Path(reviewer)) is not None or not Path(reviewer).exists():
+        if textio.not_a_file(Path(reviewer)) is None and not Path(reviewer).exists():
+            from judgekeeper.check import no_such
+
+            raise StepsError(no_such(reviewer), "check the path, then run `{command}`.")
+        if textio.not_a_file(Path(reviewer)) is not None:
             raise StepsError(f"{Path(reviewer).name} is not a file judgekeeper can read.")
         guesses, given = read_guesses(Path(reviewer))
     if model is not None:
@@ -985,9 +1007,10 @@ def _report(export: Export, guesses: dict, given: dict, names: frozenset, shown:
         say("Next: " + NEXT_GUESSES.format(command=_command(shown, None, *again)))
         return EXIT_NEEDS_YOU
     marks_changed = False
+    tags = _hidden_tags([entry["name"] for entry in reviewers])
     for entry in reviewers:
         say("")
-        for line in _reviewer_lines(entry["name"], entry, marks):
+        for line in _reviewer_lines(entry["name"], entry, marks, tags.get(entry["name"], "")):
             say(line)
         left = entry["left_out"]
         if left["no_guess"] or left["unusable"]:
