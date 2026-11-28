@@ -808,6 +808,17 @@ def jsonl_lines(text: str) -> list[str]:
     return [line.removesuffix("\r") for line in text.split("\n")]
 
 
+def not_marks_line(numbers: list[int], name: str) -> str:
+    """"Line 4 of NAME is not a mark ..." for the line numbers of a marks file's lines that
+    are not marks (the answers' and the steps' files say them the same way)."""
+    said = [str(n) for n in numbers[:5]]
+    if len(numbers) == 1:
+        return f"Line {said[0]} of {name} is not a mark judgekeeper can read; it is left out."
+    words = (", ".join(said) + f" and {len(numbers) - 5} more" if len(numbers) > 5
+             else ", ".join(said[:-1]) + f" and {said[-1]}")
+    return f"Lines {words} of {name} are not marks judgekeeper can read; they are left out."
+
+
 def own_lines(data: bytes) -> list[str | None]:
     """The lines of a JSONL file judgekeeper wrote in its own folder, split as jsonl_lines
     splits them and each decoded on its own: None for a line that is not UTF-8 or holds a NUL,

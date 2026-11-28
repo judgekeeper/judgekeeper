@@ -15,6 +15,10 @@
 - `judgekeeper steps` with a missing runs file, and a link refused in `.judgekeeper/`, start with the version line. The link error and the errors about a labels file put the command in backticks.
 - Both marking pages answer a request whose body is not JSON with "expected a JSON object", not the JSON reader's own message.
 - The reference says when `check` says whether your check moved, what a `--before` run keeps, and that a number or code in the answer that changed on every row is left out.
+- Damaged lines in `.judgekeeper/marks.jsonl` (a byte that is not UTF-8, a NUL, a line that is not JSON) are said by their line numbers, as in the steps marks file: "Lines 82, 83 and 84 of .judgekeeper/marks.jsonl are not marks judgekeeper can read; they are left out." With no LLM-as-a-judge grades, and on `judgekeeper fix`, they were left out without a word.
+- `judgekeeper steps` reads a step whose `tool_calls` is not a list as a step with no tool calls, and a Label Studio task whose `predictions` is not a list as one with no predictions, as it already did for `annotations`. Tool call arguments given as JSON text nested too deep are shown as written. Each stopped with "judgekeeper hit a problem it didn't expect".
+- On Python 3.14, a request to a judgekeeper page with no HTTP version (such as `GET /`) is refused with the same 400 as any request a browser doesn't send. It printed a traceback to the page's log and got no answer.
+- When a marks file (`.judgekeeper/marks.jsonl` or `.judgekeeper/steps/marks.jsonl`) is linked to another file while its page is open, the page's "Not saved" says so in judgekeeper's words, and `judgekeeper --stop` and `judgekeeper steps --stop` say the marks can't be saved and why. They said "Your marks are saved." while every mark was refused.
 
 ## 1.5.0 (2026-11-28)
 

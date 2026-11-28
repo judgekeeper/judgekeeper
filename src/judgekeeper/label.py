@@ -36,7 +36,7 @@ from socketserver import TCPServer
 from urllib.parse import parse_qs, urlencode, urlsplit
 
 from judgekeeper.anchors import LABELS
-from judgekeeper.marks import LINKS, PRINTED
+from judgekeeper.marks import LINKS, PRINTED, MarksError, said_from_project
 from judgekeeper.normalise import ERROR, Normaliser, UnmappedValue
 from judgekeeper.redact import item_key, visible_value
 from judgekeeper.table import (
@@ -714,8 +714,9 @@ def _handler(server: LabelServer):
             """The token, or the stop secret on the two paths it opens (/alive, /stop). Only
             a request with one of them keeps the page open (IDLE_TIMEOUT)."""
             path = self.path
-            if len(self.headers.get_all("Host") or ()) > 1 or not path.startswith("/") \
-                    or path.startswith("//"):  # "//evil.com/state": a host, to urlsplit
+            if self.request_version == "HTTP/0.9" or len(self.headers.get_all("Host") or ()) > 1 \
+                    or not path.startswith("/") or path.startswith("//"):  # HTTP/0.9: no
+                # headers (Python 3.14 gives it none); "//evil.com/state": a host, to urlsplit
                 self._json(400, {"error": "not a request a browser sends"})
                 return False
             if self.headers.get("Host") != f"{HOST}:{server.port}":
@@ -974,6 +975,9 @@ def _handler(server: LabelServer):
             except (TypeError, KeyError) as e:  # a damaged file in .judgekeeper/
                 self._json(400, {"error": f"not saved: a file in .judgekeeper/ is damaged "
                                           f"({type(e).__name__})"})
+                return
+            except MarksError as e:  # a link where marks go: its own words say why
+                self._json(500, {"error": said_from_project(e, server.session.out)})
                 return
             except OSError as e:
                 self._json(500, {"error": describe_os_error(e)

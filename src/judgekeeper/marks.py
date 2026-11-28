@@ -38,6 +38,7 @@ from judgekeeper.textio import (
     is_link,
     link_in,
     loads,
+    not_marks_line,
     open_private,
     own_lines,
     write_replacing,
@@ -61,7 +62,11 @@ LINKS = (PRINTED, BROWSER_ENV, ASKED)
 
 
 class MarksError(OSError):
-    """A mark can't be written: the folder or the file is a link."""
+    """A mark can't be written: the folder or the file is a link (`link`; `hard`: a file
+    with a second name)."""
+
+    link: Path | None = None
+    hard: bool = False
 
 
 def header(*, judge: dict, pool: dict, results: list) -> dict:
@@ -144,19 +149,44 @@ def _line(data: dict) -> str:
             .replace("\u2029", "\\u2029") + "\n")
 
 
-def _refused(link: Path, hard: bool = False) -> MarksError:
-    """The MarksError that names `link` (`hard`: a file with a second name), from this folder
-    when it is inside it, in the words start_label.refuse_links uses."""
+def _refused(link: Path, hard: bool = False, base: Path | None = None) -> MarksError:
+    """The MarksError that names `link` (`hard`: a file with a second name), from `base` (this
+    folder when None) when it is inside it, in the words start_label.refuse_links uses."""
     try:
-        shown = os.path.relpath(link)
+        shown = Path(os.path.relpath(os.path.abspath(link), base)).as_posix()
     except ValueError:  # Windows: on another drive
-        shown = str(link)
+        shown = Path(link).as_posix()
     if shown.startswith(".."):
-        shown = str(link)
+        shown = Path(link).as_posix()
     what = ("is linked to another file" if hard else
             f"is a link to another {'folder' if os.path.isdir(link) else 'file'}")
-    return MarksError(f"{shown} {what}. judgekeeper does not write through links. Remove it, "
-                      "then try again.")
+    error = MarksError(f"{shown} {what}. judgekeeper does not write through links. Remove it, "
+                       "then try again.")
+    error.link, error.hard = Path(os.path.abspath(link)), hard
+    return error
+
+
+def unsaved_line(path: Path) -> str | None:
+    """What --stop says when marks can't be written to `path` (a link there, as append
+    refuses it): "Marks can't be saved: ..."; None when they can, or it is not there."""
+    if not Path(path).is_file():
+        return None
+    try:
+        refuse_links_in(Path(path).parent)
+        refuse_link(Path(path))
+    except MarksError as e:
+        return f"Marks can't be saved: {e}"
+    return None
+
+
+def said_from_project(error: MarksError, path: Path) -> str:
+    """`error`'s words with its link named from the project whose .judgekeeper/ holds `path`:
+    a page runs from another folder (background.start), so its own would be a full path."""
+    top = next((f.parent for f in Path(os.path.abspath(path)).parents if f.name == WORKSPACE),
+               None)
+    if error.link is None or top is None:
+        return str(error)
+    return str(_refused(error.link, error.hard, top))
 
 
 def refuse_links_in(folder: Path) -> None:
@@ -255,6 +285,7 @@ class Marks:
     last: dict[str, dict] = field(default_factory=dict)  # answer id -> its last stamped line
     not_counted: int = 0  # lines without their stamps
     unreadable: int = 0  # lines that can't be read (one cut by a full disk or a power cut)
+    unreadable_at: list[int] = field(default_factory=list)  # their line numbers, from 1
     after_result: set[str] = field(default_factory=set)  # changed after the grades were shown
     gap: dict[str, float] = field(default_factory=dict)  # answer id -> seconds since the mark
     # before it in the same sitting, by `at`: the timing when the page sent no `seconds`
@@ -321,6 +352,7 @@ def read(path: str | Path) -> Marks:
                    last=dict(m.last), after_result=set(m.after_result), gap=dict(m.gap),
                    repeats=dict(m.repeats), slots=set(m.slots), slot_mark=dict(m.slot_mark),
                    line_of=dict(m.line_of), first_mark=dict(m.first_mark),
+                   unreadable_at=list(m.unreadable_at),
                    fresh_mark=dict(m.fresh_mark))
 
 
@@ -337,6 +369,7 @@ def _parse(lines: list[str | None]) -> Marks:
             x = loads(raw)
         except ValueError:
             out.unreadable += 1
+            out.unreadable_at.append(n + 1)
             continue
         if n == 0 and isinstance(x, dict) and x.get("marks") == VERSION:
             out.header = x
@@ -461,9 +494,7 @@ def not_counted_line(n: int) -> str | None:
 
 
 def unreadable_line(m: Marks) -> str | None:
-    """Said once by the run that reads the marks: lines that can't be read are left out."""
-    n = m.unreadable
-    if not n:
+    """Said once by the run that reads the marks: which lines can't be read, left out."""
+    if not m.unreadable_at:
         return None
-    lines = "1 line" if n == 1 else f"{n} lines"
-    return f"{lines} in .judgekeeper/{FILE} could not be read. The others are used."
+    return not_marks_line(m.unreadable_at, f".judgekeeper/{FILE}")

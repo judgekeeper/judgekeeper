@@ -33,7 +33,7 @@ from judgekeeper.fingerprint import JudgeFingerprint, unknown_fields, utc_now
 from judgekeeper.redact import scrub, scrub_value, visible
 from judgekeeper.start import StartError, page_flags, path_word
 from judgekeeper.start_label import Workspace, make_folder
-from judgekeeper.textio import plural, program, write_replacing
+from judgekeeper.textio import not_marks_line, plural, program, write_replacing
 
 EXIT_OK, EXIT_USAGE, EXIT_NEEDS_YOU = 0, 2, 3
 FOLDER = "steps"
@@ -141,10 +141,11 @@ def _text(value) -> str:
 
 
 def _call_line(name, arguments) -> str:
-    """"Tool call: search({"q": "x"})": arguments given as JSON text are shown as JSON."""
+    """"Tool call: search({"q": "x"})": arguments given as JSON text are shown as JSON; text
+    that is not JSON, or JSON nested too deep (textio.loads), is shown as it is written."""
     if isinstance(arguments, str):
         try:
-            arguments = json.loads(arguments)
+            arguments = textio.loads(arguments)
         except ValueError:
             return f"Tool call: {_text(name)}({arguments})"
     return f"Tool call: {_text(name)}({'' if arguments is None else _text(arguments)})"
@@ -177,7 +178,8 @@ def step_text(step: dict) -> str:
     content = step.get("content")
     lines = ([x for b in content for x in _block_lines(b)] if isinstance(content, list)
              else [_text(content)] if _text(content) else [])
-    for call in step.get("tool_calls") or []:
+    calls = step.get("tool_calls")
+    for call in calls if isinstance(calls, list) else []:  # as read_runs checks them
         parts = records.tool_call(call)  # either shape, by the records reader's rule
         if parts is not None:
             lines.append(_call_line(parts[1], parts[2]))
@@ -354,7 +356,8 @@ def read_export(path: Path, wanted_name: str | None = None) -> Export:
         task.state, task.label = _people(item.get("annotations"), n_steps, export.who)
         counts["labelled" if task.state == "label" else task.state] += 1
         export.tasks.append(task)
-        for pred in item.get("predictions") or []:
+        preds = item.get("predictions")
+        for pred in preds if isinstance(preds, list) else []:  # as _people reads annotations
             if not isinstance(pred, dict):
                 export.ids_only = True
                 continue
@@ -884,16 +887,6 @@ def _numbers(file: Path, shown: str, reviewer: str | None, model: str | None) ->
     return _report(export, *picks, shown, reviewer, _say)
 
 
-def _lines_of(numbers: list[int], name: str) -> str:
-    """"Line 4 of NAME is not a mark ..." for the line numbers of marks that are not marks."""
-    said = [str(n) for n in numbers[:5]]
-    if len(numbers) == 1:
-        return f"Line {said[0]} of {name} is not a mark judgekeeper can read; it is left out."
-    words = (", ".join(said) + f" and {len(numbers) - 5} more" if len(numbers) > 5
-             else ", ".join(said[:-1]) + f" and {said[-1]}")
-    return f"Lines {words} of {name} are not marks judgekeeper can read; they are left out."
-
-
 def _marks_read(stats: dict, runs_name: str, say, news_in: Path | None = None,
                 shown: str = SHOWN) -> None:
     """The lines that say what was read from the page's marks, and what was left out. The
@@ -929,7 +922,7 @@ def _marks_read(stats: dict, runs_name: str, say, news_in: Path | None = None,
     elif k:
         say(f"{k} marks are for runs that are not in {runs_name}; they are left out.")
     if stats["broken"]:
-        say(_lines_of(stats["broken"], f"{shown}/{MARKS_FILE}"))
+        say(not_marks_line(stats["broken"], f"{shown}/{MARKS_FILE}"))
 
 
 def _report(export: Export, guesses: dict, given: dict, names: frozenset, shown: str,

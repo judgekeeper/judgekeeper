@@ -860,12 +860,20 @@ def stop(given: Path) -> int:
              "after 30 minutes without use.")
         return steps.EXIT_NEEDS_YOU
     else:
-        saved = " Your marks are saved." if (ws.dir / steps.FOLDER / MARKS_FILE).is_file() else ""
-        _say(f"Closed the marking page.{saved}")
+        _say(f"Closed the marking page.{_saved(ws.dir / steps.FOLDER / MARKS_FILE)}")
     _say()
     command = steps._command(*typed, *again) if typed else steps._command(str(given), None)
     _say("Next: " + NEXT_CONTINUE.format(command=command))
     return steps.EXIT_OK
+
+
+def _saved(path: Path) -> str:
+    """What --stop says of the marks in `path`: saved, or why the page could not save them
+    (marks.unsaved_line); nothing with no marks file."""
+    if not path.is_file():
+        return ""
+    unsaved = marks.unsaved_line(path)
+    return f" {unsaved}" if unsaved else " Your marks are saved."
 
 
 def project_of(given: Path) -> Path:

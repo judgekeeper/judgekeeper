@@ -249,6 +249,37 @@ def test_a_post_without_the_token_is_refused_before_its_body(page_server):
     assert b"Connection: close" in got
 
 
+def _all_of(server, request: bytes, close_after: bool) -> bytes:
+    """Every byte the page sends back for `request`, until it closes the connection;
+    `close_after`: the sending side is closed right after (a request line never finished)."""
+    s = socket.create_connection(("127.0.0.1", server.port), timeout=5)
+    try:
+        s.sendall(request)
+        if close_after:
+            s.shutdown(socket.SHUT_WR)
+        got = b""
+        while chunk := s.recv(4096):
+            got += chunk
+        return got
+    finally:
+        s.close()
+
+
+@pytest.mark.parametrize(("request_line", "close_after"), [
+    (b"GET /\r\n\r\n", False), (b"GET /\r\n", True), (b"GET /state?tok", True)],
+    ids=["whole-head", "line-then-closed", "never-finished"])
+def test_a_request_line_with_no_http_version_is_refused_without_a_traceback(
+        page_server, capfd, request_line, close_after):
+    """HTTP/0.9: no version, so no headers. Python 3.14 gives such a request no headers
+    object at all; it is refused as any request a browser never sends, on every version."""
+    got = _all_of(page_server, request_line, close_after)
+    assert b"not a request a browser sends" in got, got
+    assert page_server.token.encode() not in got
+    assert _get_state(page_server) == 200  # the page still answers
+    _, err = capfd.readouterr()
+    assert "Traceback" not in err and "get_all" not in err, err
+
+
 def test_a_post_with_a_wrong_host_is_refused_before_its_body(page_server):
     head = (f"POST /label?token={page_server.token} HTTP/1.1\r\nHost: evil.example\r\n"
             "Content-Length: 1000000\r\n\r\n").encode()
