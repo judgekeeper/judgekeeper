@@ -1342,6 +1342,14 @@ def _rule_quote(rule: str) -> str:
 
 # The run ------------------------------------------------------------------------------------
 
+def _say_unreadable(talk: Talk, ws: Workspace) -> None:
+    """The lines of the project's marks.jsonl that can't be read, by number, as a plain run
+    says them: fix leaves them out too."""
+    if line := marks.unreadable_line(marks.read(ws.marks)):
+        talk.para(line)
+        talk.say()
+
+
 def run(path: str = ".", new: bool = False) -> int:
     """`judgekeeper fix [PATH]`: PATH a file holds new results to test a rule with; a folder
     (or none) is the project. Returns the exit code."""
@@ -1369,6 +1377,7 @@ def run(path: str = ".", new: bool = False) -> int:
         talk.say(STEP)
         talk.say()
         talk.para(stop[0])
+        _say_unreadable(talk, Workspace(project.project_of(Path(talk.path))))  # as the stop's
         lines = no_grades.fix_lines(talk.path)  # the answers failed, for a coding agent
         for line in lines:
             talk.say(line)
@@ -1399,6 +1408,8 @@ def run(path: str = ".", new: bool = False) -> int:
         return EXIT_USAGE
     talk.say(STEP if results is None or split is None or split.fresh else STEP_TEST)
     talk.say()
+    if ws is not None:
+        _say_unreadable(talk, ws)
     if ws is None and results is None and (below := _sessions_below(talk.path)):
         said, step = below
         talk.para(said)

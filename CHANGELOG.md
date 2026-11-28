@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.5.1 (unreleased)
+
+- Damaged lines in `.judgekeeper/marks.jsonl` (a byte that is not UTF-8, a NUL, a line that is not JSON) are said by their line numbers, as in the steps marks file: "Lines 82, 83 and 84 of .judgekeeper/marks.jsonl are not marks judgekeeper can read; they are left out." With no LLM-as-a-judge grades, and on `judgekeeper fix`, they were left out without a word.
+
 ## 1.5.0 (2026-11-28)
 
 - `judgekeeper steps runs.jsonl` now opens a page in your browser where you mark each agent run: click its first wrong step, or "All steps are fine", then Next. Keys: `1` to `9` for steps 1 to 9, `0` for all fine, Enter or `→` for Next, `Z` for Undo. The runs come in one random order, the same for the same runs file, and you see your agent-as-a-judge's picks only on the result page.

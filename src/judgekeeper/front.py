@@ -3876,6 +3876,13 @@ def _say_switched(talk: FrontTalk, new: int) -> None:
         talk.switched = None
 
 
+def _say_unreadable(talk: FrontTalk, ws: Workspace) -> None:
+    """The lines of marks.jsonl that can't be read, by number (marks.unreadable_line)."""
+    if line := marks.unreadable_line(marks.read(ws.marks)):
+        talk.para(line)
+        talk.say()
+
+
 def _say_nested(talk: FrontTalk) -> None:
     """Results in a project of its own below, never read with these (_nested_here): said once,
     after the new answers."""
@@ -3925,6 +3932,7 @@ def _no_grades_page(talk: FrontTalk, ws: Workspace, session: StartSession, wait:
         talk.para(no_grades.damaged_line())  # would say so comes only after they are marked
         talk.say()
     _say_nested(talk)
+    _say_unreadable(talk, ws)
     if every and not enough:  # nothing left to mark, and no result yet
         done = no_grades.status(session, _command_of(talk, False))["done"]
         talk.para(done[0])
@@ -4000,6 +4008,7 @@ def _no_grades_result(talk: FrontTalk, ws: Workspace, session: StartSession,
         talk.para(no_grades.found_line(ws, new))
         talk.say()
     _say_nested(talk)
+    _say_unreadable(talk, ws)
     failed = no_grades.failed_path(ws)
     had = no_grades.listed_failed(ws)  # the last result listed some (no before.json to say)
     r = start_label.store_result(ws, session, _flags_of(talk, False, ws))

@@ -38,6 +38,7 @@ from judgekeeper.textio import (
     is_link,
     link_in,
     loads,
+    not_marks_line,
     open_private,
     own_lines,
     write_replacing,
@@ -255,6 +256,7 @@ class Marks:
     last: dict[str, dict] = field(default_factory=dict)  # answer id -> its last stamped line
     not_counted: int = 0  # lines without their stamps
     unreadable: int = 0  # lines that can't be read (one cut by a full disk or a power cut)
+    unreadable_at: list[int] = field(default_factory=list)  # their line numbers, from 1
     after_result: set[str] = field(default_factory=set)  # changed after the grades were shown
     gap: dict[str, float] = field(default_factory=dict)  # answer id -> seconds since the mark
     # before it in the same sitting, by `at`: the timing when the page sent no `seconds`
@@ -321,6 +323,7 @@ def read(path: str | Path) -> Marks:
                    last=dict(m.last), after_result=set(m.after_result), gap=dict(m.gap),
                    repeats=dict(m.repeats), slots=set(m.slots), slot_mark=dict(m.slot_mark),
                    line_of=dict(m.line_of), first_mark=dict(m.first_mark),
+                   unreadable_at=list(m.unreadable_at),
                    fresh_mark=dict(m.fresh_mark))
 
 
@@ -337,6 +340,7 @@ def _parse(lines: list[str | None]) -> Marks:
             x = loads(raw)
         except ValueError:
             out.unreadable += 1
+            out.unreadable_at.append(n + 1)
             continue
         if n == 0 and isinstance(x, dict) and x.get("marks") == VERSION:
             out.header = x
@@ -461,9 +465,7 @@ def not_counted_line(n: int) -> str | None:
 
 
 def unreadable_line(m: Marks) -> str | None:
-    """Said once by the run that reads the marks: lines that can't be read are left out."""
-    n = m.unreadable
-    if not n:
+    """Said once by the run that reads the marks: which lines can't be read, left out."""
+    if not m.unreadable_at:
         return None
-    lines = "1 line" if n == 1 else f"{n} lines"
-    return f"{lines} in .judgekeeper/{FILE} could not be read. The others are used."
+    return not_marks_line(m.unreadable_at, f".judgekeeper/{FILE}")

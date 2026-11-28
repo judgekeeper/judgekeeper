@@ -33,7 +33,7 @@ from judgekeeper.fingerprint import JudgeFingerprint, unknown_fields, utc_now
 from judgekeeper.redact import scrub, scrub_value, visible
 from judgekeeper.start import StartError, page_flags, path_word
 from judgekeeper.start_label import Workspace, make_folder
-from judgekeeper.textio import plural, program, write_replacing
+from judgekeeper.textio import not_marks_line, plural, program, write_replacing
 
 EXIT_OK, EXIT_USAGE, EXIT_NEEDS_YOU = 0, 2, 3
 FOLDER = "steps"
@@ -862,16 +862,6 @@ def _numbers(file: Path, shown: str, reviewer: str | None, model: str | None) ->
     return _report(export, *picks, shown, reviewer, _say)
 
 
-def _lines_of(numbers: list[int], name: str) -> str:
-    """"Line 4 of NAME is not a mark ..." for the line numbers of marks that are not marks."""
-    said = [str(n) for n in numbers[:5]]
-    if len(numbers) == 1:
-        return f"Line {said[0]} of {name} is not a mark judgekeeper can read; it is left out."
-    words = (", ".join(said) + f" and {len(numbers) - 5} more" if len(numbers) > 5
-             else ", ".join(said[:-1]) + f" and {said[-1]}")
-    return f"Lines {words} of {name} are not marks judgekeeper can read; they are left out."
-
-
 def _marks_read(stats: dict, runs_name: str, say, news_in: Path | None = None,
                 shown: str = SHOWN) -> None:
     """The lines that say what was read from the page's marks, and what was left out. The
@@ -907,7 +897,7 @@ def _marks_read(stats: dict, runs_name: str, say, news_in: Path | None = None,
     elif k:
         say(f"{k} marks are for runs that are not in {runs_name}; they are left out.")
     if stats["broken"]:
-        say(_lines_of(stats["broken"], f"{shown}/{MARKS_FILE}"))
+        say(not_marks_line(stats["broken"], f"{shown}/{MARKS_FILE}"))
 
 
 def _report(export: Export, guesses: dict, given: dict, names: frozenset, shown: str,

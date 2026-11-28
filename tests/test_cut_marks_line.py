@@ -13,7 +13,13 @@ from tests.start_projects import promptfoo_project, split
 from tests.test_batches import _index
 from tests.test_front import flat, run
 
-UNREADABLE = "1 line in .judgekeeper/marks.jsonl could not be read. The others are used."
+
+def unreadable(path) -> str:
+    """What a run says of the cut last line of `path`, by its number (read right after the
+    cut)."""
+    n = path.read_bytes().count(b"\n") + 1
+    return (f"Line {n} of .judgekeeper/marks.jsonl is not a mark judgekeeper can read; it is "
+            "left out.")
 
 
 @pytest.fixture
@@ -46,6 +52,7 @@ def test_a_cut_last_line_never_swallows_the_next_mark(here, capsys):
     _mark_some(ws, 20)
     data = ws.marks.read_bytes()
     ws.marks.write_bytes(data[:-25])
+    said = unreadable(ws.marks)
     before = len(_valid(ws.marks))
     assert len(marks.read(ws.marks).last) == 19
 
@@ -58,7 +65,7 @@ def test_a_cut_last_line_never_swallows_the_next_mark(here, capsys):
     code, out, _ = run(capsys, "mark", "--no-browser")
     assert code == 0, out
     assert "You marked 24 answers so far" in flat(out)
-    assert flat(out).count(UNREADABLE) == 1, out
+    assert flat(out).count(said) == 1, out
 
 
 def test_appending_to_a_file_with_no_last_newline_starts_a_new_line(tmp_path):
@@ -93,9 +100,10 @@ def test_measure_says_the_cut_line_once(here, capsys):
     ws = start_label.prepare(start.find_judge(here), say=lambda line: None)
     _mark_some(ws, 36)
     ws.marks.write_bytes(ws.marks.read_bytes()[:-25])
+    said = unreadable(ws.marks)
     _mark_some(ws, 1, start_at=35)  # the cut answer marked again
     code, out, _ = run(capsys, "--no-browser")
     assert code == 0, out
     assert "Step 2 of 4: Measure" in out
-    assert flat(out).count(UNREADABLE) == 1, out
+    assert flat(out).count(said) == 1, out
     assert "not made on the page" not in out
