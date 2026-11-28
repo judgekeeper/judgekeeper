@@ -153,11 +153,11 @@ def _refused(link: Path, hard: bool = False, base: Path | None = None) -> MarksE
     """The MarksError that names `link` (`hard`: a file with a second name), from `base` (this
     folder when None) when it is inside it, in the words start_label.refuse_links uses."""
     try:
-        shown = os.path.relpath(os.path.abspath(link), base)
+        shown = Path(os.path.relpath(os.path.abspath(link), base)).as_posix()
     except ValueError:  # Windows: on another drive
-        shown = str(link)
+        shown = Path(link).as_posix()
     if shown.startswith(".."):
-        shown = str(link)
+        shown = Path(link).as_posix()
     what = ("is linked to another file" if hard else
             f"is a link to another {'folder' if os.path.isdir(link) else 'file'}")
     error = MarksError(f"{shown} {what}. judgekeeper does not write through links. Remove it, "
