@@ -563,7 +563,7 @@ def test_the_marking_page_holds_none_of_the_picks(serve, tmp_path):
 
 @pytest.mark.parametrize(("gone", "said"), [
     ("runs.jsonl", "There is no file named runs.jsonl"),
-    ("picks.jsonl", "picks.jsonl is not a file judgekeeper can read."),
+    ("picks.jsonl", "There is no file named picks.jsonl"),
 ])
 def test_a_file_gone_while_the_page_is_open_is_said_on_the_result(serve, tmp_path, gone, said):
     path = _runs(tmp_path)

@@ -847,7 +847,11 @@ def _picks(guesses: dict, reviewer: str | None, model: str | None
     when one is named (the names are all of them, also then)."""
     given: dict = {}
     if reviewer is not None:
-        if textio.not_a_file(Path(reviewer)) is not None or not Path(reviewer).exists():
+        if textio.not_a_file(Path(reviewer)) is None and not Path(reviewer).exists():
+            from judgekeeper.check import no_such
+
+            raise StepsError(no_such(reviewer), "check the path, then run `{command}`.")
+        if textio.not_a_file(Path(reviewer)) is not None:
             raise StepsError(f"{Path(reviewer).name} is not a file judgekeeper can read.")
         guesses, given = read_guesses(Path(reviewer))
     if model is not None:
