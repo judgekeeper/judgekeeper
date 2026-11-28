@@ -10,6 +10,8 @@
 - One records file that could not be read is named in the error, not "none of the records files". A file with one damaged line names that line once.
 - `fix` names your file's `id` column too in "Save the new grades in a file like your first one, with its column names (...)".
 - `judgekeeper steps`: a step whose role is a number says the role "is not text", not "has no role or name"; `--reviewer` with no file of that name says "There is no file named ... here."; and it says "1 run", not "1 runs".
+- When newer answers wait for marks before they count, the result's Next line says to mark them (`judgekeeper mark`), not "nothing to do" and a `check` that can't use them.
+- A run that compares with the results before says the comparison first and one Next line, last. It could say a Next line before the comparison and a second one after it.
 - Two agent-as-a-judges whose names look like keys, both shown as "[REDACTED]", now say which is which: "(1 of 2 with a hidden name)".
 - An error's Next line, the "Stopped." line after Ctrl-C and the busy-page line say `--port` before `--no-browser`, as every other line does.
 - `judgekeeper steps` with a missing runs file, and a link refused in `.judgekeeper/`, start with the version line. The link error and the errors about a labels file put the command in backticks.
