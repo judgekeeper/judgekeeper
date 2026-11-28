@@ -12,6 +12,8 @@
 
 judgekeeper checks AI agents and chatbots with human judgment. You mark what's right, and it shows how often an agent-as-a-judge or an LLM-as-a-judge (an AI model that grades another model's work) agrees with you, and where it goes wrong.
 
+https://github.com/user-attachments/assets/6395e85f-367b-4880-ac68-d475b0b0fd39
+
 ## Install
 
 In your project folder, in its virtual environment:
