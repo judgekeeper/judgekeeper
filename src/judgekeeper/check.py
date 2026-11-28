@@ -2776,20 +2776,32 @@ def _unchanged(ws: Workspace, graded: dict) -> dict:
 MARKED_ON, TAKEN_ON = "marked", "taken"  # judged_by: whose grades a file holds
 
 
+def _setup_tells(ws: Workspace, found) -> bool:
+    """`found` says who graded it (a model, rule or prompt in it), and that tells the judge the
+    marks were made on from the one a check took on: their setups differ. The same model name
+    in both, with no rule or prompt in the results (only the rule changed, as `fix` does),
+    tells nothing."""
+    from judgekeeper.before_after import _says_who
+
+    if not _says_who(found):
+        return False
+    marked, saved = _marked_setup(ws), judge_setup.read(ws)
+    return marked is None or saved is None or judge_setup.hash_of(marked) != saved["setup_hash"]
+
+
 def judged_by(ws: Workspace, found) -> str | None:
-    """Results that don't say who graded them (no model, rule or prompt in them), while a
-    check's take-on of another judge's grades holds (start.json's `picked`): MARKED_ON when
+    """Results that don't say who graded them (no model, rule or prompt in them, or one both
+    judges share: _setup_tells), while a check's take-on of another judge's grades holds
+    (start.json's `picked`): MARKED_ON when
     each marked answer in them that is unchanged has the grade the marks were made on,
     TAKEN_ON when each has the grade taken on, and one at least differs between the two.
     None when that can't be told: none differs, a mix of the two, or no take-on."""
-    from judgekeeper.before_after import _says_who
-
     try:
         data = ws.data()
     except (OSError, ValueError, AttributeError):
         return None
     picked = data.get("picked")
-    if not isinstance(picked, dict) or _says_who(found):
+    if not isinstance(picked, dict) or _setup_tells(ws, found):
         return None
     made_on = picked.get("groups") or {}
     taken = {q["id"]: q["group"] for q in data.get("queue") or [] if isinstance(q, dict)}

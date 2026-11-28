@@ -23,12 +23,14 @@ def _said(capsys, *argv) -> tuple[int, str]:
 
 
 @pytest.mark.parametrize("ids,models", [(True, None), (False, None),
-                                         (True, ("judge-old", "judge-new"))],
-                         ids=["by-id", "by-text", "named-models"])
+                                         (True, ("judge-old", "judge-new")),
+                                         (True, ("gpt-a", "gpt-a"))],
+                         ids=["by-id", "by-text", "named-models", "one-model-name"])
 def test_a_before_on_the_marked_judges_results_only_compares(tmp_path, monkeypatch, capsys,
                                                              ids, models):
     """`models`: each file names its LLM-as-a-judge (judge_model): results.csv the one the
-    marks were made with, new-results.csv the one taken on."""
+    marks were made with, new-results.csv the one taken on. The same name in both (only the
+    rule changed, as fix does) can't tell them apart: the grades of the marked answers do."""
     _checked(tmp_path, monkeypatch, capsys, ids, models=models)  # took on new-results.csv
     monkeypatch.setenv("CI", "true")
     main = (tmp_path / "results.csv").read_text(encoding="utf-8")
@@ -88,8 +90,9 @@ def _numbers(out: str) -> list[str]:
 
 
 @pytest.mark.parametrize("ids,models", [(True, None), (False, None),
-                                         (True, ("judge-old", "judge-new"))],
-                         ids=["by-id", "by-text", "named-models"])
+                                         (True, ("judge-old", "judge-new")),
+                                         (True, ("gpt-a", "gpt-a"))],
+                         ids=["by-id", "by-text", "named-models", "one-model-name"])
 def test_a_before_after_a_take_on_measures_the_file_it_names(tmp_path, monkeypatch, capsys,
                                                              ids, models):
     """After a check took on new-results.csv, `results.csv --before main-results.csv` gives
@@ -133,7 +136,9 @@ def test_a_before_on_reworded_results_says_nothing_of_who_graded_them(tmp_path, 
     new answers added), `old-reworded.csv --before replaced.csv`: results.csv's answers all in
     other words, so nothing tells which LLM-as-a-judge graded them. The result is the plain
     run's, without its "graded again" line, which says which one did: a --before only
-    compares, and changes nothing in start.json."""
+    compares, and changes nothing in start.json. Each file is made after the one before it:
+    with copies' dates (`cp -R`), the last check's file can look newest, and a plain run tells
+    another story (check.last_read_file)."""
     here = tmp_path / "p"
     here.mkdir()
     _checked(here, monkeypatch, capsys, ids)  # took on new-results.csv
@@ -155,3 +160,20 @@ def test_a_before_on_reworded_results_says_nothing_of_who_graded_them(tmp_path, 
     _, alone = _said(capsys, "old-reworded.csv")
     assert "graded again" in alone, alone  # the plain run's own story, said once
     assert _numbers(out) == _numbers(alone), (out, alone)
+
+
+def test_one_model_name_still_tells_the_judge_taken_on(tmp_path, monkeypatch, capsys):
+    """The same model name in both files, the rule changed (as fix does): the taken-on judge's
+    own results, whose grades on the marked answers are the new ones, are never "back to the
+    one you marked with", with --before or without."""
+    _checked(tmp_path, monkeypatch, capsys, True, models=("gpt-a", "gpt-a"))
+    monkeypatch.setenv("CI", "true")
+    shutil.copy(tmp_path / "new-results.csv", tmp_path / "copy.csv")
+    kept = (tmp_path / ".judgekeeper" / "start.json").read_bytes()
+    code, out = _said(capsys, "new-results.csv", "--before", "copy.csv")
+    assert code == 0 and "graded by the LLM-as-a-judge you marked with" not in out, out
+    assert "good enough to use" in out, out  # the taken-on judge's result
+    assert (tmp_path / ".judgekeeper" / "start.json").read_bytes() == kept, out
+    code, out = _said(capsys, "new-results.csv")
+    assert code == 0 and "back to the one you marked with" not in out, out
+    assert "good enough to use" in out, out
