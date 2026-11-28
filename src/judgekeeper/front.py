@@ -220,6 +220,11 @@ STILL_OPEN = ("The marking page is still open. Mark more answers to make these r
 AGREES = "How often your LLM-as-a-judge agrees with you (estimates):"
 KAPPA_LINE = "Kappa (agreement beyond coincidence): {value}. It never decides the result."
 NEXT_MARK_MORE = "run `{command}` to mark more answers."
+# a batch of newer answers waits for marks (batches.line): the result is not all there yet
+NEXT_MARK_NEWER = ("run `{command}` to mark the {n} newer answers. The result counts them once "
+                   "they have a few marks.")
+NEXT_MARK_NEWER_ONE = ("run `{command}` to mark the newer answer. The result counts it once it "
+                       "has a mark.")
 FAILED_REMOVED = "No answer you marked Fail is listed now, so judgekeeper removed {path}."
 PAGE_CLOSED = ("The marking page that was open is closed now: it showed your answers from "
                "before. To open it again, run `{command}`.")  # a result after new answers
@@ -3789,6 +3794,9 @@ def _result(talk: FrontTalk, ws: Workspace, found: start.Found, wait: bool, save
             command=_command_of(talk, saved, "mark")))
     elif step == "fix":
         next_step = NEXT_FIX.format(command=_fix_command(talk))
+    elif waiting := (r.get("batches") or {}).get("waiting"):  # never "nothing to do" then
+        next_step = (NEXT_MARK_NEWER_ONE if waiting == 1 else NEXT_MARK_NEWER).format(
+            command=_command_of(talk, saved, "mark"), n=waiting)
     elif elsewhere:
         next_step = checking.NEXT_SAME_FILE.removeprefix("Next: ").format(
             command=f"{program('check')} {checking.NEW_RESULTS}")

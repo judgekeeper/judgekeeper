@@ -803,3 +803,16 @@ def test_an_answer_marked_by_labels_just_now_is_not_said_unseen(here, capsys, pa
         assert "you haven't seen" not in said, said
     else:
         assert f"Your newest results have {unseen} you haven't seen." in said, said
+
+
+# newer answers wait for marks: the Next line asks for them, never "nothing to do" -----------
+
+def test_a_waiting_batch_makes_the_next_line_ask_for_its_marks(here, capsys, pages):
+    _two_batches(here)  # the 36 marked, then 10 newer answers with none marked
+    code, out, _ = run(capsys, "--no-browser", "--port", "0")
+    assert code == 0, out
+    assert "This result is on 1 of 2 batches (36 answers). 10 newer answers need a few marks " \
+           "first." in flat(out), out
+    assert next_lines(out) == [(
+        "Next: run `judgekeeper mark --port 0 --no-browser` to mark the 10 newer answers. The "
+        "result counts them once they have a few marks.")], out

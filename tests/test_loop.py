@@ -466,7 +466,8 @@ def test_after_a_new_eval_run_the_result_goes_on(here, capsys, pages):
     assert "How often your LLM-as-a-judge agrees with you:" in out
     assert ("This result is on 1 of 2 batches (36 answers). 36 newer answers need a few marks "
             "first.") in _flat(out)
-    assert _check(out) == NEXT_RESULT
+    assert _check(out) == ("Next: run `judgekeeper mark` to mark the 36 newer answers. The result "
+                           "counts them once they have a few marks.")  # never "nothing to do"
     assert _flat(out[len(before_comparison(out)):]).startswith(CHANGED)  # then the comparison
 
 
