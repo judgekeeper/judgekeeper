@@ -1008,7 +1008,7 @@ def outcome(g: dict) -> str | None:
 def table_lines(g: dict) -> list[str]:
     """The small table: per group, how many of the person's marks the old and the new judge
     agreed with, and the group's outcome word; a group with no mark re-checked says so."""
-    head, old, new = TABLE_HEAD
+    head, old, new = (grader_words.swap(x) for x in TABLE_HEAD)  # lined up as said
     lines = [f"{head:<{COLUMNS[0]}}{old:<{COLUMNS[1]}}{new}"]
     for key, said, _ in SIDES:
         x = g[key]
