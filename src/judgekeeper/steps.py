@@ -222,7 +222,12 @@ def read_runs(path: Path) -> list[Run]:
                              "{\"role\": ..., \"content\": ...}).")
         out = []
         for k, step in enumerate(steps, 1):
-            role = step.get("role") or step.get("name") if isinstance(step, dict) else None
+            which = next((w for w in ("role", "name") if step.get(w) not in (None, "")),
+                         None) if isinstance(step, dict) else None
+            role = step[which] if which else None
+            if which and not isinstance(role, str):
+                raise StepsError(f"Step {k} on line {number} of {path.name} has a {which} that "
+                                 "is not text.")
             if not isinstance(role, str) or not role.strip():
                 raise StepsError(f"Step {k} on line {number} of {path.name} has no role or "
                                  "name.")
