@@ -141,10 +141,11 @@ def _text(value) -> str:
 
 
 def _call_line(name, arguments) -> str:
-    """"Tool call: search({"q": "x"})": arguments given as JSON text are shown as JSON."""
+    """"Tool call: search({"q": "x"})": arguments given as JSON text are shown as JSON; text
+    that is not JSON, or JSON nested too deep (textio.loads), is shown as it is written."""
     if isinstance(arguments, str):
         try:
-            arguments = json.loads(arguments)
+            arguments = textio.loads(arguments)
         except ValueError:
             return f"Tool call: {_text(name)}({arguments})"
     return f"Tool call: {_text(name)}({'' if arguments is None else _text(arguments)})"
@@ -177,7 +178,8 @@ def step_text(step: dict) -> str:
     content = step.get("content")
     lines = ([x for b in content for x in _block_lines(b)] if isinstance(content, list)
              else [_text(content)] if _text(content) else [])
-    for call in step.get("tool_calls") or []:
+    calls = step.get("tool_calls")
+    for call in calls if isinstance(calls, list) else []:  # as read_runs checks them
         parts = records.tool_call(call)  # either shape, by the records reader's rule
         if parts is not None:
             lines.append(_call_line(parts[1], parts[2]))
@@ -349,7 +351,8 @@ def read_export(path: Path, wanted_name: str | None = None) -> Export:
         task.state, task.label = _people(item.get("annotations"), n_steps, export.who)
         counts["labelled" if task.state == "label" else task.state] += 1
         export.tasks.append(task)
-        for pred in item.get("predictions") or []:
+        preds = item.get("predictions")
+        for pred in preds if isinstance(preds, list) else []:  # as _people reads annotations
             if not isinstance(pred, dict):
                 export.ids_only = True
                 continue

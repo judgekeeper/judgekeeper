@@ -3,6 +3,8 @@
 ## 1.5.1 (unreleased)
 
 - Damaged lines in `.judgekeeper/marks.jsonl` (a byte that is not UTF-8, a NUL, a line that is not JSON) are said by their line numbers, as in the steps marks file: "Lines 82, 83 and 84 of .judgekeeper/marks.jsonl are not marks judgekeeper can read; they are left out." With no LLM-as-a-judge grades, and on `judgekeeper fix`, they were left out without a word.
+- `judgekeeper steps` reads a step whose `tool_calls` is not a list as a step with no tool calls, and a Label Studio task whose `predictions` is not a list as one with no predictions, as it already did for `annotations`. Tool call arguments given as JSON text nested too deep are shown as written. Each stopped with "judgekeeper hit a problem it didn't expect".
+
 
 ## 1.5.0 (2026-11-28)
 
