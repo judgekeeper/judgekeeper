@@ -57,7 +57,8 @@ def test_a_regraded_table_beside_names_the_file_the_numbers_use(here, capsys, co
     _newer(here / "new-results.csv")
     said = _run(capsys, *command)
     assert ("Your answers were graded again in new-results.csv, and 6 of your marked answers "
-            "got a different grade. The numbers below still use the grades in results.csv. To "
+            f"got a different grade. {'Your numbers' if command else 'The numbers below'} still "
+            "use the grades in results.csv. To "
             "compare, run `judgekeeper check`.") in said, said
     assert "the newest results here" not in said and "grades changed on" not in said, said
 
@@ -107,8 +108,9 @@ def test_after_a_worse_check_of_a_same_rule_copy_the_line_names_that_check(here,
     said = _run(capsys, *command)
     assert ("Same model and rule as before, yet 15 of your marked answers got a different "
             "grade: your LLM-as-a-judge doesn't always grade the same answer the same way. Your "
-            "last check found your LLM-as-a-judge in results-worse.json worse, so the numbers "
-            "below still use the grades in results-regraded.json.") in said, said
+            "last check found your LLM-as-a-judge in results-worse.json worse, so "
+            f"{'your numbers' if command else 'the numbers below'} still use the grades in "
+            "results-regraded.json.") in said, said
     assert "the newest results here" not in said, said
     assert said.count("Your last check found") == 1, said
 
