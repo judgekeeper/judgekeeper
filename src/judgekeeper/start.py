@@ -2625,8 +2625,9 @@ def find_judge(path: str | Path = ".", tool: str | None = None, metric: str | No
         if kind in ("records", "mapped"):  # every file (or run) the newest judge wrote
             loaded = (_read_records(talk, results) if kind == "records"
                       else _read_mapped(results[0], saved, judge_model))
-            if not loaded:
-                raise StartError("none of the records files could be read")
+            if not loaded:  # the line above each one says why
+                raise StartError("none of the records files could be read" if len(results) > 1
+                                 else f"{_here(results[0])} could not be read")
             if kind == "records":  # a file of only labels is read with the grades beside it
                 label_files = [x for x in loaded if _only_labels(x.records)]
                 if len(label_files) < len(loaded):
