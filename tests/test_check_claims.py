@@ -428,8 +428,8 @@ def test_a_regraded_copy_beside_says_whose_grades_the_numbers_use(here, capsys, 
     main(["--stop"])
     capsys.readouterr()
     assert ("Your answers were graded again in results-regraded.json, and 7 of your marked "
-            "answers got a different grade. The numbers below still use the grades in "
-            "results.json. To compare, run `judgekeeper check`.") in said
+            f"answers got a different grade. {'Your numbers' if command else 'The numbers below'} "
+            "still use the grades in results.json. To compare, run `judgekeeper check`.") in said
     assert "the newest results here" not in said and "still test it" not in said, said
     if not command:  # the step after it is that check, never "nothing to do"
         assert ("Next: run `judgekeeper check` to compare the new grades with your marks."

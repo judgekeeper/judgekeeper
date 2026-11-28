@@ -103,7 +103,8 @@ def test_lines_left_out_say_why_the_first_one_is(tmp_path):
     got = records.read_records(path, bad_lines_ok=True)
     assert got.left_out == [7]
     note = records.left_out_note(got, "results.jsonl")
-    assert note.endswith(f"(line 7: trajectory step 2, tool call 1 must be {SHAPES}).")
+    assert note.endswith(f"line 7 has a damaged field (trajectory step 2, tool call 1 must be "
+                         f"{SHAPES}).")  # its line said once
 
 
 # The answer's id --------------------------------------------------------------------------------

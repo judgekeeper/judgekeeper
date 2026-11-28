@@ -1508,8 +1508,10 @@ def wrap(text: str, width: int = WIDTH, indent: str = "") -> list[str]:
     import re
     import textwrap
 
+    from judgekeeper.grader_words import swap
     from judgekeeper.redact import one_line, scrub
 
+    text = swap(text)  # the words said, so each line is as long as it is said
     text = "\n".join(one_line(x) for x in (scrub(text) or "").split("\n"))
     text = text[:1] + re.sub(r"(?<!\s)\s+(?=Next:)", "\0", text[1:])
     keep = (re.findall(r"`[^`]*`", text) + [w for w in WHOLE if w in text]

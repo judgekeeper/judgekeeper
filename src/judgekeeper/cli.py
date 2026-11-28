@@ -209,9 +209,10 @@ def _next(step: str, file=None) -> None:
 
 def again(args_list: list[str], drop: str | None = None) -> str:
     """The command as it was run (without --debug, and without the flag `drop` and its
-    value), to repeat in a Next: line."""
+    value), to repeat in a Next: line; --port and --no-browser in the one order every other
+    line says them (start.page_flags), where the first of them was typed."""
     words, skip = [], False
-    for arg in args_list:
+    for arg in _page_flags_in_order(args_list):
         if skip or arg == "--debug":
             skip = False
             continue
@@ -228,6 +229,25 @@ def again(args_list: list[str], drop: str | None = None) -> str:
         # a path as it runs from here: `~/` outside the quotes, so the shell reads it
         words.append(flag + eq + (textio.runnable(value, labels) if path else quote_arg(value)))
     return " ".join((program(), *words))
+
+
+def _page_flags_in_order(args: list[str]) -> list[str]:
+    """`args` with --port (and its value) before --no-browser, both where the first was."""
+    port, rest, at, k = [], [], None, 0
+    while k < len(args):
+        arg = args[k]
+        if arg == "--port" and k + 1 < len(args) or arg.startswith("--port="):
+            port = args[k:k + (1 if "=" in arg else 2)]
+        elif arg != "--no-browser":
+            rest.append(arg)
+            k += 1
+            continue
+        at = len(rest) if at is None else at
+        k += len(port) if arg.startswith("--port") else 1
+    if at is None:
+        return list(args)
+    shown = [*port, *(["--no-browser"] if "--no-browser" in args else [])]
+    return [*rest[:at], *shown, *rest[at:]]
 
 
 ANOTHER_DRIVE = textio.ANOTHER_DRIVE
@@ -670,7 +690,12 @@ def _main(argv: list[str] | None) -> int:
         return EXIT_USAGE
     try:
         keep_programs_out_of_project(args.path or ".")
-        refuse_linked_folder(args.path or ".")
+        try:
+            refuse_linked_folder(args.path or ".")
+        except StartError:  # before any command: the version line it would have said first
+            _say(f"judgekeeper {__version__}")
+            _say("")
+            raise
         hide_project_keys(args.path or ".")
         with trash_removed_at_end():  # MLflow's .trash, once the whole command is done
             return COMMANDS[args.command](args)

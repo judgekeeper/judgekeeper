@@ -930,7 +930,10 @@ def _handler(server: LabelServer):
             try:
                 if raw is None:
                     raise ValueError("expected a JSON body")
-                body = json.loads(raw)
+                try:
+                    body = json.loads(raw)
+                except ValueError:  # the reader's own words (UnicodeDecodeError too): ours
+                    raise ValueError("expected a JSON object") from None
                 if not isinstance(body, dict):
                     raise TypeError("expected a JSON object")
                 if not isinstance(body.get("id"), str):

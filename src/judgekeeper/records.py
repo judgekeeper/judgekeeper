@@ -708,7 +708,10 @@ def left_out_note(records: RecordList, file: str) -> str | None:
     listed = " and ".join([", ".join(named[:-1]), named[-1]] if len(named) > 1 else named)
     one = len(rows) == 1
     name = records.source or Path(file).name
-    why = f" ({records.first_damage})" if records.first_damage else ""
+    why = records.first_damage or ""
+    if one:  # its line is named just before: once
+        why = why.removeprefix(f"{records.unit} {rows[0]}: ")
+    why = f" ({why})" if why else ""
     return (f"{plural(len(rows), 'answer')} in {name} {'was' if one else 'were'} "
             f"left out: {listed} {'has' if one else 'have'} a damaged field{why}.")
 

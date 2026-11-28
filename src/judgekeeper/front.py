@@ -147,6 +147,7 @@ REGRADED = ("Your answers were graded again in {file}, and {k} of your marked an
 HELD_WORSE = "Your last check found your LLM-as-a-judge in {file} worse, so {numbers}."
 NUMBERS_IN = "the numbers below still use the grades in {old}"
 NUMBERS_BEFORE = "the numbers below still use the grades from before"  # that file graded again
+NUMBERS_ON_PAGE = ("the numbers below", "your numbers")  # `mark`: they are on its page, not below
 NO_GRADES_HERE = "It has no Pass or Fail grades, so {numbers}."  # the newest results file
 READING = "Reading {file}."  # back to a file older than the last one read
 # A check took on the LLM-as-a-judge of a file elsewhere; the results here are older
@@ -617,11 +618,12 @@ def _say_change(talk: FrontTalk, ws: Workspace, seen: before_after.Look,
     if talk.went_back and seen.restarted and not (seen.only_grades or seen.older):
         seen = dataclasses.replace(seen, restarted=False)  # the back line says why: one story
     paragraphs, code = seen.paragraphs(c, gate)  # gate: --before or CI (run)
+    kept = write and not talk.noted and not seen.keep and ws.start.is_file()
     for para in paragraphs:
         talk.say()
-        for line in para:
-            talk.para(line)
-    if write and not talk.noted and not seen.keep and ws.start.is_file():
+        for line in para:  # a run that keeps nothing is no starting point
+            talk.para(line if kept else line.replace(before_after.STARTING_POINT, ""))
+    if kept:
         before_after.write(ws, seen.before, seen.now, seen.setup)
     return code
 
@@ -2903,7 +2905,7 @@ def _checked_file(ws: Workspace, found: start.Found) -> str | None:
 def _regraded_line(talk: FrontTalk, ws: Workspace, found: start.Found, k: int) -> str:
     """REGRADED: the newest file read, `k`, whose grades the numbers use, and the check that
     compares them, as the Next line gives it."""
-    return REGRADED.format(file=_newest(found), k=k, numbers=_sentence(_graded_in(ws, found)),
+    return REGRADED.format(file=_newest(found), k=k, numbers=_sentence(_graded_in(ws, found, talk.marking)),
                            command=_compare_command(talk, ws))
 
 
@@ -2911,10 +2913,16 @@ def _sentence(words: str) -> str:
     return words[:1].upper() + words[1:]
 
 
-def _graded_in(ws: Workspace, found: start.Found) -> str:
+def _graded_in(ws: Workspace, found: start.Found, marking: bool = False) -> str:
     """Whose grades the numbers use: the results file(s) the marks were checked with
     (start.json's, as result.json names them), named from here; "from before" when the
-    newest file read is one of them, graded again in place: it holds them no more."""
+    newest file read is one of them, graded again in place: it holds them no more. When
+    `marking`, they are "your numbers": `mark` prints none below (NUMBERS_ON_PAGE)."""
+    said = _graded_words(ws, found)
+    return said.replace(*NUMBERS_ON_PAGE, 1) if marking else said
+
+
+def _graded_words(ws: Workspace, found: start.Found) -> str:
     data = ws.data()
     base = start.results_path(ws.root, data)
     base = base if base.is_dir() else base.parent
@@ -3032,7 +3040,8 @@ def _marking(talk: FrontTalk, ws: Workspace, found: start.Found, wait: bool, sav
     about = elsewhere  # the file the numbers are about, when not the one read (path_lines)
     if not (first or changed or marked_on or grades or elsewhere) and found.tool in FILE_TOOLS and \
             (read := _newest_path(found)) is not None and project.rewritten(ws.root, read):
-        talk.para(project.REWRITTEN.format(file=textio.line_path(read)))  # never one pool
+        talk.para((project.REWRITTEN if _has_marks(ws) else project.REWRITTEN_UNMARKED).format(
+            file=textio.line_path(read)))  # never one pool
         talk.other_eval = True  # its grades are not compared either
         if project.numbered_ids_kept(ws.root, read):  # the same questions, or another eval
             talk.para(before_after.NUMBERED_IDS)
@@ -3068,10 +3077,11 @@ def _marking(talk: FrontTalk, ws: Workspace, found: start.Found, wait: bool, sav
         if kept_worse:  # that check, not one to run
             head.append(JUDGE_CHANGED.format(what=", ".join(changed)) if changed
                         else (check.SAME_RULE_GRADES if held else check.GRADES).format(k=grades))
-            head.append(HELD_WORSE.format(file=_newest(found), numbers=_graded_in(ws, found)))
+            head.append(HELD_WORSE.format(file=_newest(found),
+                                          numbers=_graded_in(ws, found, talk.marking)))
         elif changed:
             head.append(JUDGE_CHANGED.format(what=", ".join(changed)))
-            head.append(_sentence(_graded_in(ws, found)) + ".")
+            head.append(_sentence(_graded_in(ws, found, talk.marking)) + ".")
         else:  # a table graded again
             head.append(_regraded_line(talk, ws, found, grades))
         if noisy and added:
@@ -3090,7 +3100,7 @@ def _marking(talk: FrontTalk, ws: Workspace, found: start.Found, wait: bool, sav
             background.stop(ws.dir)
     elif not first and not regraded and not marked_on and _ran_again(ws, found):
         if not (found.pool.n_pass or found.pool.n_fail):  # nothing was graded again
-            head.append(NO_GRADES_HERE.format(numbers=_graded_in(ws, found)))
+            head.append(NO_GRADES_HERE.format(numbers=_graded_in(ws, found, talk.marking)))
             about = _graded_files(ws, found)
             newest = head[-1]  # "It" is the file read: the path line comes after it
         elif talk.before is None:  # a --before only compares: never which judge graded it

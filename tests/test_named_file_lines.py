@@ -75,7 +75,7 @@ def test_a_tool_found_nowhere_never_says_to_run_the_same_command(tmp_path, capsy
     said = " ".join((out.out + out.err).split())
     assert code == 2 and "No saved promptfoo results found in this folder." in said, said
     assert all("--tool promptfoo" not in line for line in next_lines(out.out + out.err)), said
-    assert said.endswith("Next: run `judgekeeper --no-browser --port 0` to read the results "
+    assert said.endswith("Next: run `judgekeeper --port 0 --no-browser` to read the results "
                          "found here."), said
 
 

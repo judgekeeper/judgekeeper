@@ -2,13 +2,23 @@
 
 ## Unreleased
 
+- With a Label Studio prediction or a check in code, the lines that say "your check" no longer break early, and the "Old check" and "New check" heads of `check`'s table line up with their numbers.
+- `check` names the side that got better in its first line ("..., and it agrees with you more on the answers you passed."), or says "Compared with before: better." when both did. It said only "no drop bigger than 20 percentage points" while its table said Better.
+- `judgekeeper mark` after your answers were graded again says "Your numbers still use the grades ...": it prints no numbers below.
+- A run that stops at a question it can't ask (in CI) no longer says "This run is the new starting point.": it keeps nothing. The run that answers it says so.
+- A results file written again with other questions, before any mark, says it holds other questions than "the answers read before", not "the answers you marked".
+- One records file that could not be read is named in the error, not "none of the records files". A file with one damaged line names that line once.
+- `fix` names your file's `id` column too in "Save the new grades in a file like your first one, with its column names (...)".
+- `judgekeeper steps`: a step whose role is a number says the role "is not text", not "has no role or name"; `--reviewer` with no file of that name says "There is no file named ... here."; and it says "1 run", not "1 runs".
+- Two agent-as-a-judges whose names look like keys, both shown as "[REDACTED]", now say which is which: "(1 of 2 with a hidden name)".
+- An error's Next line, the "Stopped." line after Ctrl-C and the busy-page line say `--port` before `--no-browser`, as every other line does.
+- `judgekeeper steps` with a missing runs file, and a link refused in `.judgekeeper/`, start with the version line. The link error and the errors about a labels file put the command in backticks.
+- Both marking pages answer a request whose body is not JSON with "expected a JSON object", not the JSON reader's own message.
+- The reference says when `check` says whether your check moved, what a `--before` run keeps, and that a number or code in the answer that changed on every row is left out.
 - Damaged lines in `.judgekeeper/marks.jsonl` (a byte that is not UTF-8, a NUL, a line that is not JSON) are said by their line numbers, as in the steps marks file: "Lines 82, 83 and 84 of .judgekeeper/marks.jsonl are not marks judgekeeper can read; they are left out." With no LLM-as-a-judge grades, and on `judgekeeper fix`, they were left out without a word.
 - `judgekeeper steps` reads a step whose `tool_calls` is not a list as a step with no tool calls, and a Label Studio task whose `predictions` is not a list as one with no predictions, as it already did for `annotations`. Tool call arguments given as JSON text nested too deep are shown as written. Each stopped with "judgekeeper hit a problem it didn't expect".
-
 - On Python 3.14, a request to a judgekeeper page with no HTTP version (such as `GET /`) is refused with the same 400 as any request a browser doesn't send. It printed a traceback to the page's log and got no answer.
-
 - When a marks file (`.judgekeeper/marks.jsonl` or `.judgekeeper/steps/marks.jsonl`) is linked to another file while its page is open, the page's "Not saved" says so in judgekeeper's words, and `judgekeeper --stop` and `judgekeeper steps --stop` say the marks can't be saved and why. They said "Your marks are saved." while every mark was refused.
-
 
 ## 1.5.0 (2026-11-28)
 

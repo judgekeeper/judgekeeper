@@ -202,7 +202,7 @@ def test_a_next_line_repeats_a_full_path_from_here(here, tmp_path_factory):
     other = tmp_path_factory.mktemp("labels") / "l.csv"
     rel = os.path.relpath(other.resolve(), here.resolve()).replace(os.sep, "/")
     said = cli.again(["--labels", str(other), "--no-browser", "--port", "9605"])
-    assert said == f"judgekeeper --labels {rel} --no-browser --port 9605"
+    assert said == f"judgekeeper --labels {rel} --port 9605 --no-browser"
     assert cli.again([str(here / "data" / "r.csv")]) == "judgekeeper data/r.csv"
     assert cli.again([f"--labels={here / 'l.csv'}"]) == "judgekeeper --labels=l.csv"
     _no_whole_path(said, here, other.parent)
