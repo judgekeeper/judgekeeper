@@ -22,6 +22,7 @@ from judgekeeper.records import Damaged
 
 @pytest.fixture(autouse=True)
 def no_copies_left():
+    mlflow_store.remove_copies()  # an earlier test on this worker may have left some
     yield
     mlflow_store.remove_copies()
 
