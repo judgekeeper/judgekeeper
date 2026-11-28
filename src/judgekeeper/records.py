@@ -416,7 +416,6 @@ _STRONG_WORDS = ("judge", "grader", "scorer", "evaluator", "critique", "rational
                  "explanation", "reason", "justification", "verdict", "judgment", "judgement",
                  "assessment")
 _STRONG_JUDGE = re.compile("|".join(_STRONG_WORDS))
-_STRONG_SAID = {"explanation", "rationale", "reason", "critique"}
 # What a judge reads, not what it writes: a name with one of these words is the content's
 # (evaluation_context, user_feedback, graded_text), unless a strong judge word is in it too
 _CONTENT_WORDS = {"context", "user", "customer", "input", "question", "query", "prompt",
@@ -431,10 +430,9 @@ def judge_said(name: str) -> bool:
     doubt, it is the content's, and compared."""
     words = [w.removeprefix("llm") for w in _words(name)]  # llmJudgeScore
     judge = [w for w in words if _JUDGE_WORD.fullmatch(w)]
-    flat = re.sub(r"[-_\s]", "", name.lower())
     if _CONTENT_WORDS & set(words):
-        return any(_STRONG_JUDGE.search(w) for w in judge) or flat in _STRONG_SAID
-    return flat in _JUDGE_SAID or bool(judge)
+        return any(_STRONG_JUDGE.search(w) for w in judge)
+    return re.sub(r"[-_\s]", "", name.lower()) in _JUDGE_SAID or bool(judge)
 
 
 def _every_run(name: str) -> bool:
