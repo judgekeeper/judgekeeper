@@ -15,7 +15,7 @@ README = ROOT / "README.md"
 REFERENCE = ROOT / "docs" / "reference.md"
 STEPS = (("Read", "opens a page"),
          ("Measure", "`judgekeeper`"), ("Fix", "`judgekeeper fix`"),
-         ("Re-check", "`judgekeeper check new-results.json`"))
+         ("Re-check", "`judgekeeper check <new results file>`"))
 
 
 def _readme() -> str:
@@ -50,7 +50,7 @@ def test_the_readme_is_short_and_in_order():
         assert f"docs/assets/readme-header-{theme}.svg" in top, theme
     assert f'alt="{HEADER_ALT}"' in top
     lines = [x for x in body.split("\n## ")[0].splitlines() if x.strip()]
-    assert len(lines) in (1, 2) and lines[0].startswith("judgekeeper checks your AI agent or chatbot")
+    assert len(lines) in (1, 2) and lines[0].startswith("judgekeeper checks AI agents and chatbots")
     if len(lines) == 2:
         assert lines[1] == next(x for x in top.splitlines() if x.startswith(VIDEO))
     assert "Human judgment decides what's right." not in text
