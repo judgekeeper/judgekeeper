@@ -638,6 +638,17 @@ def _say(text: str = "") -> None:
     say(text)
 
 
+def _hidden_tags(names: list[str]) -> dict[str, str]:
+    """For names said alike because a key in them is hidden (scrub), which one each is:
+    " (2 of 3 with a hidden name)"; no tag for a name said as it is."""
+    alike: dict[str, list[str]] = {}
+    for name in names:
+        if scrub(name) != name:
+            alike.setdefault(scrub(name), []).append(name)
+    return {name: f" ({i} of {len(group)} with a hidden name)"
+            for group in alike.values() if len(group) > 1 for i, name in enumerate(group, 1)}
+
+
 def _pct(w: dict) -> str:
     """"80% (12 of 15; between 55% and 93%)"."""
     pct = textio.percent
@@ -648,15 +659,16 @@ def _num(x: float) -> str:
     return f"{x:.2f}"
 
 
-def _reviewer_lines(name: str, r: dict, marks: bool = False) -> list[str]:
+def _reviewer_lines(name: str, r: dict, marks: bool = False, hidden: str = "") -> list[str]:
     """One agent-as-a-judge's numbers as lines: against the people marking a Label Studio
-    export, or against the person's own `marks` from the page."""
+    export, or against the person's own `marks` from the page. `hidden`: which of the names
+    said alike it is (_hidden_tags)."""
     run, step = r["run_level"], r["step_level"]
     people, say = ("you", "you say") if marks else ("the people marking", "the people marking say")
     need = run["needed_of_each_kind"]
     compared = plural(r["runs_compared"], "run")
     who = ("Your agent-as-a-judge" if name == DEFAULT_REVIEWER  # the default name: never said
-           else f'Agent-as-a-judge "{scrub(name)}"')  # a name from the data: a key hidden
+           else f'Agent-as-a-judge "{scrub(name)}"{hidden}')  # a name from the data: a key hidden
     lines = [f"{who} against your marks, on {compared} both marked:" if marks
              else f"{who} against the people marking, on {compared} both labelled:"]
     for what, key, n in (("went wrong", "tpr", run["n_wrong"]),
@@ -994,9 +1006,10 @@ def _report(export: Export, guesses: dict, given: dict, names: frozenset, shown:
         say("Next: " + NEXT_GUESSES.format(command=_command(shown, None, *again)))
         return EXIT_NEEDS_YOU
     marks_changed = False
+    tags = _hidden_tags([entry["name"] for entry in reviewers])
     for entry in reviewers:
         say("")
-        for line in _reviewer_lines(entry["name"], entry, marks):
+        for line in _reviewer_lines(entry["name"], entry, marks, tags.get(entry["name"], "")):
             say(line)
         left = entry["left_out"]
         if left["no_guess"] or left["unusable"]:
