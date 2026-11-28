@@ -714,8 +714,9 @@ def _handler(server: LabelServer):
             """The token, or the stop secret on the two paths it opens (/alive, /stop). Only
             a request with one of them keeps the page open (IDLE_TIMEOUT)."""
             path = self.path
-            if len(self.headers.get_all("Host") or ()) > 1 or not path.startswith("/") \
-                    or path.startswith("//"):  # "//evil.com/state": a host, to urlsplit
+            if self.request_version == "HTTP/0.9" or len(self.headers.get_all("Host") or ()) > 1 \
+                    or not path.startswith("/") or path.startswith("//"):  # HTTP/0.9: no
+                # headers (Python 3.14 gives it none); "//evil.com/state": a host, to urlsplit
                 self._json(400, {"error": "not a request a browser sends"})
                 return False
             if self.headers.get("Host") != f"{HOST}:{server.port}":
