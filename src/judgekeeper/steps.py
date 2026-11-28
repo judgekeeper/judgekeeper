@@ -728,6 +728,8 @@ def run(path: str | None = None, reviewer: str | None = None, model: str | None 
         from judgekeeper import steps_page
 
         return steps_page.stop(Path(path if path is not None else "."))
+    _say(f"judgekeeper {__version__}")  # first, errors too, as every run says it
+    _say()
     given = Path(path if path is not None else ".")
     if not given.exists():
         raise StepsError(no_such(str(given)))
@@ -743,8 +745,6 @@ def run(path: str | None = None, reviewer: str | None = None, model: str | None 
     if file.suffix.lower() == ".csv":
         raise StepsError(FLAT_EXPORT.format(name=file.name))
     shown = str(given)
-    _say(f"judgekeeper {__version__}")
-    _say()
     if page.get("new"):
         from judgekeeper.steps_page import NEW_ANSWERS_ONLY
 

@@ -690,7 +690,12 @@ def _main(argv: list[str] | None) -> int:
         return EXIT_USAGE
     try:
         keep_programs_out_of_project(args.path or ".")
-        refuse_linked_folder(args.path or ".")
+        try:
+            refuse_linked_folder(args.path or ".")
+        except StartError:  # before any command: the version line it would have said first
+            _say(f"judgekeeper {__version__}")
+            _say("")
+            raise
         hide_project_keys(args.path or ".")
         with trash_removed_at_end():  # MLflow's .trash, once the whole command is done
             return COMMANDS[args.command](args)
