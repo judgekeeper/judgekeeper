@@ -6,7 +6,7 @@ import shutil
 
 from judgekeeper import before_after
 from tests.test_compare_after_check import N, _checked, _flat, _lenient, _row, _run, _write
-from tests.test_front import next_lines
+from tests.test_front import assert_one_next_at_the_end, next_lines
 
 
 def _graded(here, monkeypatch, model: str, verdict=_lenient, name: str = "results.csv"):
@@ -66,3 +66,31 @@ def test_a_copy_compared_says_one_next(tmp_path, monkeypatch, capsys):
     code, out = _said(capsys, "results.csv", "--before", "old.csv")
     assert code == 0, out
     assert len(next_lines(out)) == 1, out
+
+
+def test_a_run_that_keeps_nothing_still_says_the_rest(tmp_path, monkeypatch, capsys):
+    """Another LLM-as-a-judge, and a question CI can't ask: nothing is kept, so only the
+    starting-point sentence goes. The rest of RESTARTED and the run's held Next still print."""
+    from tests.test_starting_point_only_when_saved import _results
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("CI", "true")
+    _results(tmp_path / "results.csv")
+    labels = [["input", "output", "label"], *[
+        [f"What is {i} plus {i}?", f"It is {2 * i}.", "pass" if i % 2 == 0 else "fail"]
+        for i in range(1, 81)]]
+    (tmp_path / "labels.csv").write_text("\n".join(",".join(r) for r in labels) + "\n",
+                                         encoding="utf-8")
+    code, _ = _said(capsys, "results.csv", "--labels", "labels.csv", "--judge-model", "judge-a")
+    assert code == 0
+    last = (tmp_path / ".judgekeeper" / before_after.FILE).read_bytes()
+    _results(tmp_path / "results.csv", output="response")  # a question: save how to read it?
+    code, out = _said(capsys, "results.csv", "--judge-model", "judge-b")
+    said = _flat(out)
+    assert code == 3, out
+    assert before_after.RESTARTED.replace(before_after.STARTING_POINT, "") in said, out
+    assert before_after.STARTING_POINT.strip() not in said, out
+    held = assert_one_next_at_the_end(out)  # the run's own, held until after the comparison
+    assert held.startswith("Next: run `judgekeeper results.csv --judge-model judge-b") \
+        and held.endswith("--yes` to say yes."), held
+    assert said.index("nothing to compare yet.") < said.index(_flat(held)), out
+    assert (tmp_path / ".judgekeeper" / before_after.FILE).read_bytes() == last
