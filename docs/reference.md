@@ -182,7 +182,7 @@ judgekeeper fix [PATH] [--new]
 | Inspect AI | `inspect score <log> --scorer <name> -S instructions="<new rule>" --action overwrite --overwrite --output-file logs/new.eval` with your scorer's new rule grades the log again without new answers. The new grades keep your scorer's name, your log stays as it was, and the new one is in your log folder, where `check` finds it. Then run `judgekeeper fix logs/new.eval`. |
 | MLflow | `mlflow.genai.evaluate()` on the existing traces with the new scorer. |
 | DeepEval | Build test cases from `marked-answers.csv`, add back by question any field your metric also reads (such as `expected_output`), and run the metric. |
-| A CSV, TSV or JSONL file | Grade `marked-answers.csv` with your own code. |
+| A CSV, TSV or JSONL file | Grade `marked-answers.csv` with your own code. Save the new grades with your first file's column names, its `id` column too when it has one. |
 | Your own code, with `record()` | Grade `marked-answers.csv` with your own code, call `judgekeeper.record()` again on the new grades, then run `judgekeeper fix .judgekeeper/records/<new file>`. |
 | A format of its own | Grade `marked-answers.csv` with your own code, and save the new grades in the same shape as your results file. |
 
