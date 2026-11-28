@@ -2,7 +2,7 @@
 
 One line per folder: what it is, the commit it ran on, the model and the date.
 
-- **`agent-steps/`**: the first wrong step of 250 AgentProcessBench agent runs, labelled by people in a Label Studio export, against one Claude reviewer agent, with `judgekeeper steps`. Development build after 1.3.0; Claude Sonnet 5.5; 2026-11-22.
+- **`agent-steps/`**: the first wrong step of 250 AgentProcessBench agent runs, labelled by people in a Label Studio export, against one Claude agent-as-a-judge, with `judgekeeper steps`. Output recorded with judgekeeper 1.5.0; Claude Sonnet 5.5; picks made 2026-11-22.
 - **`ai-check/`**: checking an AI's answers with no LLM-as-a-judge: a made-up shop help bot's 20 answers, marked on the marking page, with the result page and `failed-answers.md`. Made on code identical to commit `ce9e3f21`; no model; 2026-11-15.
 - **`coverage/`**: how often judgekeeper's ranges hold the true value, on simulated checks. Made by `scripts/coverage_check.py`; numbers from commit `8b5a71f`; no model; 2026-11-01.
 - **`jailbreakbench/`**: judgekeeper's steps on JailbreakBench's LLM-as-a-judge comparison set, checked against the experts' labels. 100 draws of 100 marks on commit `e8de85d` (2026-11-03), two batches (250 marks per draw) on commit `7059dbd`, one draw on `6437d85` (first run `e3052c7`); GPT-4 (`openai:gpt-4-0613`), its grades taken from the dataset; two batches 2026-11-01, one draw 2026-10-21, first run 2026-10-17.

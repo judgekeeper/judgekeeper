@@ -1,22 +1,10 @@
-# A Claude reviewer's first wrong step, against people's, on AgentProcessBench runs
+# An agent-as-a-judge's first wrong step, against people's, on AgentProcessBench runs
 
-This check starts from agent runs where people labelled the first wrong step, and asks how often a reviewer agent finds the same one. A Claude reviewer read each run with no reference answer and said the number of the first wrong step (0 means all fine).
+People marked the first wrong step in 250 agent runs. A Claude agent-as-a-judge read the same runs, with no reference answer, and picked the first wrong step of each (0 means all fine). `judgekeeper steps` measured how often the two agree, on the 249 runs both labelled.
 
-What `judgekeeper steps` printed, on the 249 runs both labelled: when the people said a run went wrong, the reviewer also said so for 96% (175 of 182; between 92% and 98%). When the people said a run was fine, it also said so for 70% (47 of 67; between 58% and 80%). Kappa 0.71 (between 0.58 and 0.80). On the 175 runs both say went wrong, it named the same first wrong step for 57% (100 of 175; between 50% and 64%) and was within one step for 70% (123 of 175; between 63% and 77%).
+## The result
 
-## The setup
-
-- **The runs:** the `gaia_dev` runs of AgentProcessBench ([arXiv 2603.14465](https://arxiv.org/abs/2603.14465)); the dataset card says MIT, the GitHub repository has no LICENSE file. `load.py` downloads one pinned file, checks its SHA-256, and writes outside the repository. The dataset is not in this repository.
-- **A step** is one agent turn with its tool calls and results. Step N is `steps[N - 1]` in `runs.jsonl`.
-- **The people's label:** the smallest step number the dataset marks wrong (-1); 0 if none. A neutral 0 label is not wrong. In the Label Studio export it is a number region `first_wrong_step`.
-- **The reviewer:** `claude-sonnet-5-5`, effort high, with `prompt.txt` word for word, through the Anthropic API (`grade.py`). The API does not accept a temperature for this model, so none was set. Its guesses are in `guesses-setup-a.jsonl`, read with `--reviewer`; the grades and fingerprints are in `grades-setup-a.csv`.
-- **When and with what:** 2026-11-22, a development build of judgekeeper after 1.3.0 with `judgekeeper steps`. It prints version 1.3.0.
-
-## What judgekeeper printed
-
-`outputs/steps.txt`, from `judgekeeper steps label-studio-export.json --reviewer guesses-setup-a.jsonl`, and `outputs/result.json`, which holds only numbers and the reviewer's fingerprint.
-
-| | Reviewer agrees with the people | Range |
+| | Agent-as-a-judge agrees with the people | Range |
 |---|---|---|
 | Runs the people say went wrong | 175 of 182 (96%) | 92% to 98% |
 | Runs the people say were fine | 47 of 67 (70%) | 58% to 80% |
@@ -24,23 +12,35 @@ What `judgekeeper steps` printed, on the 249 runs both labelled: when the people
 | Same first wrong step (on 175 runs both say went wrong) | 100 of 175 (57%) | 50% to 64% |
 | Within one step | 123 of 175 (70%) | 63% to 77% |
 
+Kappa 0.71 (row three) is agreement beyond what chance would give: 0 is chance, 1 is full agreement. Each range is where the true value likely is.
+
+This is what `judgekeeper steps label-studio-export.json --reviewer guesses-setup-a.jsonl` printed, in `outputs/steps.txt`. `outputs/result.json` holds only the numbers and the agent-as-a-judge's fingerprint.
+
 ## What it shows
 
-- The reviewer finds most runs that went wrong, but it also says 20 of the 67 runs the people called fine went wrong.
-- When both agree a run went wrong, the reviewer points at the same first wrong step a little more than half the time.
-- One run, one reviewer: how much a second run of the same reviewer would change its guesses is not measured here.
+- The agent-as-a-judge finds most runs that went wrong. But it also says 20 of the 67 runs the people called fine went wrong.
+- When both say a run went wrong, it points at the same first wrong step a little more than half the time.
+- This is one run of one agent-as-a-judge. How much a second run would change its picks is not measured here.
+
+## How it was set up
+
+- The runs: the `gaia_dev` runs of AgentProcessBench ([arXiv 2603.14465](https://arxiv.org/abs/2603.14465)). The dataset card says MIT; the GitHub repository has no LICENSE file. `load.py` downloads one pinned file, checks its SHA-256, and writes outside the repository. The dataset is not in this repository.
+- A step is one agent turn with its tool calls and results. Step N is `steps[N - 1]` in `runs.jsonl`.
+- The people's label is the smallest step number the dataset marks wrong (-1), or 0 if none is. A neutral 0 label is not wrong. In the Label Studio export it is a number region `first_wrong_step`.
+- The agent-as-a-judge is `claude-sonnet-5-5`, effort high, with `prompt.txt` word for word, through the Anthropic API (`grade.py`). The API takes no temperature for this model, so none was set. Its picks are in `guesses-setup-a.jsonl`, read with `--reviewer`. The grades and fingerprints are in `grades-setup-a.csv`.
+- Dates: the agent-as-a-judge made its picks on 2026-11-22. What judgekeeper printed (`outputs/`) was recorded from those picks with judgekeeper 1.5.0.
 
 ## Errors
 
-- 250 runs asked, 249 graded. One run (id 349) was too long for the model's context window; it is recorded as an error (`too_long`) and was not cut down or asked again. judgekeeper printed "Left out: 1 with no guess from this reviewer".
+- 250 runs were asked and 249 graded. One run (id 349) was too long for the model's context window. It is recorded as an error (`too_long`) and was not cut down or asked again. judgekeeper printed "Left out: 1 with no pick from this agent-as-a-judge".
 - No refusals and no unreadable replies.
 
 ## Limits
 
-- One reviewer, one run, and a prompt written by us; the reviewer is not told the correct answer, which the people may have seen.
-- The people's labels are the dataset's; how many people labelled each run, and how often they disagreed, is not in this file.
+- One agent-as-a-judge, one run, and a prompt we wrote. The agent-as-a-judge is not told the correct answer, which the people may have seen.
+- The people's labels are the dataset's. How many people labelled each run, and how often they disagreed, is not in this file.
 - The fingerprint in `result.json` is full except temperature (the API takes none).
-- A development build, not a release. No task or step text is in the repository.
+- No task or step text is in the repository.
 
 ## Run it again
 
@@ -53,4 +53,4 @@ mkdir project && cp OUT/label-studio-export.json OUT/guesses-setup-a.jsonl proje
 judgekeeper steps label-studio-export.json --reviewer guesses-setup-a.jsonl
 ```
 
-The grading calls cost money and the reviewer may answer differently the second time.
+The grading calls cost money, and the agent-as-a-judge may pick differently the second time.
