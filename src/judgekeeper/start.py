@@ -165,11 +165,14 @@ class StartError(Exception):
 
 
 class Stop(Exception):
-    """`start` stops here, having said why."""
+    """`start` stops here, having said why. `ended`: the usual end of a run that read the
+    results with nothing in doubt (every answer marked, a kind still short), so the results
+    read are kept as the last ones read; any other stop keeps nothing."""
 
-    def __init__(self, code: int):
+    def __init__(self, code: int, ended: bool = False):
         super().__init__(code)
         self.code = code
+        self.ended = ended
 
 
 def _interactive() -> bool:

@@ -564,10 +564,10 @@ def _run(talk: FrontTalk, path: Path, wait: bool, marking: bool) -> int:
     gate = talk.before is not None or page.in_ci()
     try:
         code = _graded(talk, ws, found, mapped, wait, marking)
-    except Stop as e:  # said why: the change is said after it, and nothing is written
-        if seen is None or talk.other_eval:
+    except Stop as e:  # said why: the change is said after it, and nothing is written but
+        if seen is None or talk.other_eval:  # at the usual end (every answer marked)
             raise
-        said = _say_change(talk, ws, seen, write=False, gate=gate)
+        said = _say_change(talk, ws, seen, write=e.ended, gate=gate)
         if gate and e.code in (0, EXIT_QUESTION):
             return said or 0
         if said is not None and e.code in (0, EXIT_QUESTION):
@@ -3145,7 +3145,9 @@ def _all_marked(talk: FrontTalk, ws: Workspace, counts: dict, saved: bool,
     if (waits := _waits(ws, StartSession(ws))) is not None:  # no eval run on more helps
         _say_waits(talk, waits)
         step = _wait_step(ws)
-    raise talk.stop(EXIT_QUESTION, then or step.removeprefix("Next: "))
+    stop = talk.stop(EXIT_QUESTION, then or step.removeprefix("Next: "))
+    stop.ended = True  # the results read are the next run's last ones: it compares with them
+    raise stop
 
 
 def _waits(ws: Workspace, session: StartSession) -> dict | None:
