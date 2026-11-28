@@ -166,6 +166,19 @@ def _refused(link: Path, hard: bool = False, base: Path | None = None) -> MarksE
     return error
 
 
+def unsaved_line(path: Path) -> str | None:
+    """What --stop says when marks can't be written to `path` (a link there, as append
+    refuses it): "Marks can't be saved: ..."; None when they can, or it is not there."""
+    if not Path(path).is_file():
+        return None
+    try:
+        refuse_links_in(Path(path).parent)
+        refuse_link(Path(path))
+    except MarksError as e:
+        return f"Marks can't be saved: {e}"
+    return None
+
+
 def said_from_project(error: MarksError, path: Path) -> str:
     """`error`'s words with its link named from the project whose .judgekeeper/ holds `path`:
     a page runs from another folder (background.start), so its own would be a full path."""

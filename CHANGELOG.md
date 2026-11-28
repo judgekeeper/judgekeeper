@@ -7,7 +7,7 @@
 
 - On Python 3.14, a request to a judgekeeper page with no HTTP version (such as `GET /`) is refused with the same 400 as any request a browser doesn't send. It printed a traceback to the page's log and got no answer.
 
-- When `.judgekeeper/steps/marks.jsonl` is linked to another file while the steps page is open, the page's "Not saved" says so in judgekeeper's words, and `judgekeeper steps --stop` says the marks can't be saved and why. It said "Your marks are saved." while every mark was refused.
+- When a marks file (`.judgekeeper/marks.jsonl` or `.judgekeeper/steps/marks.jsonl`) is linked to another file while its page is open, the page's "Not saved" says so in judgekeeper's words, and `judgekeeper --stop` and `judgekeeper steps --stop` say the marks can't be saved and why. They said "Your marks are saved." while every mark was refused.
 
 
 ## 1.5.0 (2026-11-28)

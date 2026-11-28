@@ -4111,7 +4111,9 @@ def _stop(talk: FrontTalk, path: Path) -> int:
         raise talk.stop(EXIT_QUESTION, "close it with Ctrl-C in the terminal it runs in; else "
                                        "it closes by itself after 30 minutes without use.")
     else:
-        saved = " Your marks are saved." if marks.read(ws.marks).counted() else ""
+        unsaved = marks.unsaved_line(ws.marks)  # a link there: the page refused each mark
+        saved = (f" {unsaved}" if unsaved else
+                 " Your marks are saved." if marks.read(ws.marks).counted() else "")
         talk.say(f"Closed the marking page.{saved}")
     talk.say()
     from judgekeeper import steps, steps_page

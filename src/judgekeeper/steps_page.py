@@ -869,15 +869,11 @@ def stop(given: Path) -> int:
 
 def _saved(path: Path) -> str:
     """What --stop says of the marks in `path`: saved, or why the page could not save them
-    (a link there, as marks.append refuses it); nothing with no marks file."""
+    (marks.unsaved_line); nothing with no marks file."""
     if not path.is_file():
         return ""
-    try:
-        marks.refuse_links_in(path.parent)
-        marks.refuse_link(path)
-    except marks.MarksError as e:
-        return f" Marks can't be saved: {e}"
-    return " Your marks are saved."
+    unsaved = marks.unsaved_line(path)
+    return f" {unsaved}" if unsaved else " Your marks are saved."
 
 
 def project_of(given: Path) -> Path:
