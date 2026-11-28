@@ -10,7 +10,7 @@ from pathlib import Path
 
 WEBSITE = Path(__file__).resolve().parent.parent / "website"
 HEADLINE = "Check agents and chatbots with human judgment."
-PARAGRAPH = ("judgekeeper checks your AI agent or chatbot with human judgment. You mark what's "
+PARAGRAPH = ("judgekeeper checks AI agents and chatbots with human judgment. You mark what's "
              "right, and it shows how often an agent-as-a-judge or an LLM-as-a-judge (an AI model "
              "that grades another model's work) agrees with you, and where it goes wrong.")
 OLD = "Human judgment decides what's right."

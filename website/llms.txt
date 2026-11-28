@@ -1,6 +1,6 @@
 # judgekeeper
 
-> Check agents and chatbots with human judgment. Read. Measure. Fix. Re-check. judgekeeper checks your AI agent or chatbot with human judgment. You mark what's right, and it shows how often an agent-as-a-judge or an LLM-as-a-judge (an AI model that grades another model's work) agrees with you, and where it goes wrong. It is an open-source command-line tool that runs on your own computer.
+> Check agents and chatbots with human judgment. Read. Measure. Fix. Re-check. judgekeeper checks AI agents and chatbots with human judgment. You mark what's right, and it shows how often an agent-as-a-judge or an LLM-as-a-judge (an AI model that grades another model's work) agrees with you, and where it goes wrong. It is an open-source command-line tool that runs on your own computer.
 
 - Agents: `judgekeeper steps runs.jsonl` opens a page where you click the first wrong step of each run, then shows how often your agent-as-a-judge picks the same one. Labels already in Label Studio work too.
 - Label Studio: judgekeeper reads a Label Studio export as your labels, and with too few labels it writes a Label Studio import file with the few answers to label next.

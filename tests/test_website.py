@@ -453,7 +453,7 @@ SHARE_TAGS = ["og:type", "og:site_name", "og:title", "og:description", "og:url",
               "twitter:title", "twitter:description", "twitter:image"]
 SHARE_ALT = ("The judgekeeper logo and the words: Check agents and chatbots with human judgment. "
              "Read. Measure. Fix. Re-check. pip install judgekeeper or uvx judgekeeper")
-HOME_DESCRIPTION = ("judgekeeper checks your AI agent or chatbot with human judgment. You mark "
+HOME_DESCRIPTION = ("judgekeeper checks AI agents and chatbots with human judgment. You mark "
                     "what's right, and it shows how often an agent-as-a-judge or an "
                     "LLM-as-a-judge (an AI model that grades another model's work) agrees with "
                     "you, and where it goes wrong.")
