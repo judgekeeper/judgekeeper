@@ -3068,10 +3068,11 @@ def _marking(talk: FrontTalk, ws: Workspace, found: start.Found, wait: bool, sav
             head.append(NO_GRADES_HERE.format(numbers=_graded_in(ws, found)))
             about = _graded_files(ws, found)
             newest = head[-1]  # "It" is the file read: the path line comes after it
-        else:
+        elif talk.before is None:  # a --before only compares: never which judge graded it
             head.append(RAN_AGAIN if not ws.data().get("checked_at")
                         else RAN_AGAIN_KEPT if check.last_check(ws) else RAN_AGAIN_CHECKED)
-        batches.seen(ws, found)  # said once
+        if talk.before is None:  # said once, by a plain run: a --before changes nothing
+            batches.seen(ws, found)
     # which path and why: said first, after NEWEST or READING, of the file the result is about
     at = head.index(newest) + 1 if newest and newest in head else int(bool(again))
     talk.path_head = _path_head(talk, found, about)

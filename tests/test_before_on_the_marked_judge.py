@@ -79,7 +79,8 @@ def test_naming_the_marked_judges_file_right_after_a_take_on_is_one_story(
 
 def _numbers(out: str) -> list[str]:
     """The result's own numbers: the verdict, the disagreements and the two counts."""
-    found = re.findall(r"Result: [^.]*\.|disagreed on \d+ of \d+ answers|You (?:passed|failed) "
+    found = re.findall(r"Result: [^.]*\.|(?:dis)?agreed on (?:all )?\d+(?: of \d+)? answers|You "
+                       r"(?:passed|failed) "
                        r"\d+ answers\. Of those, your LLM-as-a-judge passed \d+ and failed \d+",
                        out)
     assert len(found) == 4, out
@@ -110,4 +111,47 @@ def test_a_before_after_a_take_on_measures_the_file_it_names(tmp_path, monkeypat
     monkeypatch.chdir(plain)
     _, alone = _said(capsys, "results.csv")
     assert "back to the one you marked with" in alone and "needs work" in alone, alone
+    assert _numbers(out) == _numbers(alone), (out, alone)
+
+
+def _reworded(src, dst) -> None:
+    """`src`'s answers, every one in other words, with the grades kept: to `dst`."""
+    with src.open(encoding="utf-8", newline="") as f:
+        rows = list(csv.DictReader(f))
+    for row in rows:
+        row["output"] += " That is all."
+    with dst.open("w", encoding="utf-8", newline="") as f:
+        w = csv.DictWriter(f, fieldnames=list(rows[0]))
+        w.writeheader()
+        w.writerows(rows)
+
+
+@pytest.mark.parametrize("ids", [True, False], ids=["by-id", "by-text"])
+def test_a_before_on_reworded_results_says_nothing_of_who_graded_them(tmp_path, monkeypatch,
+                                                                     capsys, ids):
+    """After a take-on and a new version of the answers (graded by the judge taken on, its
+    new answers added), `old-reworded.csv --before replaced.csv`: results.csv's answers all in
+    other words, so nothing tells which LLM-as-a-judge graded them. The result is the plain
+    run's, without its "graded again" line, which says which one did: a --before only
+    compares, and changes nothing in start.json."""
+    here = tmp_path / "p"
+    here.mkdir()
+    _checked(here, monkeypatch, capsys, ids)  # took on new-results.csv
+    monkeypatch.setenv("CI", "true")
+    shutil.copy(here / "results.csv", here / "replaced.csv")
+    checked = (here / "new-results.csv").stat().st_mtime
+    _reworded(here / "new-results.csv", here / "agent2.csv")
+    os.utime(here / "agent2.csv", (checked + 60, checked + 60))  # each made after the last
+    _said(capsys, "agent2.csv", "--before", "replaced.csv")  # its new answers are added
+    _reworded(here / "results.csv", here / "old-reworded.csv")
+    os.utime(here / "old-reworded.csv", (checked + 120, checked + 120))
+    plain = tmp_path / "plain"
+    shutil.copytree(here, plain)
+    kept = (here / ".judgekeeper" / "start.json").read_bytes()
+    code, out = _said(capsys, "old-reworded.csv", "--before", "replaced.csv")
+    assert (here / ".judgekeeper" / "start.json").read_bytes() == kept, out
+    assert code == 3 and "graded again" not in out and "re-tested" not in out, out
+    monkeypatch.chdir(plain)
+    _, alone = _said(capsys, "old-reworded.csv")
+    assert "graded again" in alone, alone  # the plain run's own story, said once
     assert _numbers(out) == _numbers(alone), (out, alone)
