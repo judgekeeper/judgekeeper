@@ -685,7 +685,8 @@ def _reviewer_lines(name: str, r: dict, marks: bool = False, hidden: str = "") -
     else:
         lines.append("  Kappa: too few runs of one kind for a number.")
     lines.append(f"How often your agent-as-a-judge finds the same first wrong step as {people}, "
-                 f"on the {step['n']} runs {'you both' if marks else 'both'} say went wrong:")
+                 f"on the {plural(step['n'], 'run')} {'you both' if marks else 'both'} say "
+                 "went wrong:")
     if step["same"]:
         lines.append(f"  The same first wrong step: {_pct(step['same'])}.")
         lines.append(f"  Within one step: {_pct(step['within_one'])}.")
