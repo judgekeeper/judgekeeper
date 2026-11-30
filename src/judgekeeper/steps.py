@@ -73,6 +73,9 @@ NEXT_ADD_RUNS = ("every run is marked, so add runs to {runs}: at least {kinds} (
                  "needs {need} runs of its kind). Then mark them on the page: `{command}`.")
 NEXT_FIX_PICKS = ("some runs have no pick from your agent-as-a-judge, or a pick that is not a "
                   "step of the run: fix them in {picks} and run `{command}`.")
+NEXT_FIX_PREDICTIONS = ("some runs have no pick from your agent-as-a-judge, or a pick that is "
+                        "not a step of the run: fix its predictions in Label Studio, export "
+                        "again and run `{command}`.")
 
 # What changed since the last check (result.json's `before`)
 SINCE = "Since the last check{then}, on the same {marks}:"
@@ -1023,20 +1026,35 @@ def _report(export: Export, guesses: dict, given: dict, names: frozenset, shown:
     say("")
     say(f"Saved in {shown_steps(out)}/{RESULT_FILE}.")
     say("")
-    more = _more(reviewers, stats, command, runs_name, reviewer) if marks else NEXT_MORE.format(
-        command=command)
+    fix = _fix_picks(reviewers, reviewer, command)
+    if marks:
+        more = _more(reviewers, stats, command, runs_name, reviewer)
+    else:  # an export: label the runs left first, then fix the picks
+        more = NEXT_MORE.format(command=command) if (
+            stats["labelled"] < stats["tasks"] or fix is None) else fix
     if not any(has_number(r) for r in reviewers):
         say("Next: " + more)
         return EXIT_NEEDS_YOU
     if any(r["run_level"]["too_few"] or r["step_level"]["too_few"] for r in reviewers):
         say("Next: " + more)
-    else:
-        say("Next: " + NEXT_AGAIN.format(command=_command(shown, None, *again)))
+    else:  # every number given: picks left out are fixed in the picks, before a change
+        say("Next: " + (fix or NEXT_AGAIN.format(command=_command(shown, None, *again))))
     return EXIT_OK
 
 
 def _given(file: Path, reviewer: str | None) -> dict:
     return {"export": file.name, "reviewer_file": Path(reviewer).name if reviewer else None}
+
+
+def _fix_picks(reviewers: list, reviewer: str | None, command: str) -> str | None:
+    """The Next line (after "Next: ") that fixes the picks left out (none for a run, or one
+    that is not a step of it): in the picks file, or the export's predictions; None when none
+    was left out."""
+    if not any(r["left_out"]["no_guess"] or r["left_out"]["unusable"] for r in reviewers):
+        return None
+    if reviewer is not None:
+        return NEXT_FIX_PICKS.format(picks=path_word(reviewer), command=command)
+    return NEXT_FIX_PREDICTIONS.format(command=command)
 
 
 def _more(reviewers: list, stats: dict, command: str, runs_name: str,
@@ -1046,9 +1064,8 @@ def _more(reviewers: list, stats: dict, command: str, runs_name: str,
     runs of the kinds that are short (how many: the same rule as "15 are needed")."""
     if stats["labelled"] < stats["tasks"]:
         return NEXT_MARK_MORE.format(command=command)
-    if reviewer is not None and any(r["left_out"]["no_guess"] or r["left_out"]["unusable"]
-                                    for r in reviewers):
-        return NEXT_FIX_PICKS.format(picks=path_word(reviewer), command=command)
+    if reviewer is not None and (fix := _fix_picks(reviewers, reviewer, command)):
+        return fix
     need = targets.ROUGH
     wrong = max(max(need - r["run_level"]["n_wrong"], need - r["step_level"]["n"])
                 for r in reviewers)

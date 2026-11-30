@@ -292,8 +292,9 @@ def test_no_line_says_guess(here):
     assert "  Left out: 1 with no pick from this agent-as-a-judge, 1 with a pick that is not a " \
            "step of the run." in lines
     assert "  Left out: 2 picks are for runs that are not in runs.jsonl." in lines
-    assert lines[-1] == ("Next: change your agent-as-a-judge, save its new picks as a JSONL file "
-                         "and run `judgekeeper steps runs.jsonl --reviewer NEW-PICKS.jsonl`.")
+    assert lines[-1] == ("Next: some runs have no pick from your agent-as-a-judge, or a pick "
+                         "that is not a step of the run: fix them in g.jsonl and run "
+                         "`judgekeeper steps runs.jsonl --reviewer g.jsonl`.")
     none, _ = steps.numbers_from_marks(here / "runs.jsonl", here / MARKS, None)
     assert "There are no agent-as-a-judge picks to compare your marks with yet." in none
     assert none[-1].endswith("`judgekeeper steps runs.jsonl --reviewer PICKS.jsonl`.")
