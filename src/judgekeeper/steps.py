@@ -992,7 +992,9 @@ def _report(export: Export, guesses: dict, given: dict, names: frozenset, shown:
         say("You have not marked a run yet." if marks
             else f"No first wrong step is labelled in {name} yet.")
         say("")
-        say("Next: " + (NEXT_MARK if marks else NEXT_NO_LABELS).format(command=command))
+        export = command if marks or Path(name).name != TASKS_FILE else program(
+            "steps EXPORT.json")  # the file judgekeeper wrote holds no label: its export does
+        say("Next: " + (NEXT_MARK if marks else NEXT_NO_LABELS).format(command=export))
         return EXIT_NEEDS_YOU
     if not reviewers:
         say("")
