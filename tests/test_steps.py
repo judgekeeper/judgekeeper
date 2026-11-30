@@ -523,7 +523,7 @@ def test_anthropic_content_blocks_are_written_as_text_and_tool_lines(here, capsy
             {"type": "image", "source": "NOPE"}]}])
     assert shown[0] == 'I will look it up.\nTool call: search({"q": "x"})'
     assert shown[1] == "Tool result: Found it."
-    assert shown[2] == "Tool result: Found\nit."
+    assert shown[2] == "Tool result: Found\nit.\n(image not shown)"  # named, never shown
     assert "NOPE" not in json.dumps(shown)
 
 

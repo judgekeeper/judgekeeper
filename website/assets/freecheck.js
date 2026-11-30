@@ -1070,7 +1070,11 @@
     }
     return 'Tool call: ' + name + '(' + (args === null || args === undefined ? '' : stepTextOf(args, holder, key)) + ')';
   }
-  // steps._block_lines: text, a tool call and a tool result; any other block is left out
+  // steps._not_shown: a block it does not show is named by its kind, when a short plain word
+  function notShown(kind) {
+    return isStr(kind) && /^[a-z][a-z0-9_]{0,29}$/.test(kind) ? '(' + kind + ' not shown)' : '(a block not shown)';
+  }
+  // steps._block_lines: text, a tool call and a tool result; any other block is named
   function blockLines(block) {
     if (isStr(block)) return block ? [block] : [];
     if (!isObj(block)) return [];
@@ -1080,7 +1084,7 @@
       var c = block.content;
       return ['Tool result: ' + (Array.isArray(c) ? [].concat.apply([], c.map(blockLines)).join('\n') : stepTextOf(c, block, 'content'))];
     }
-    return [];
+    return [notShown(block.type)];
   }
   function stepText(step) {
     var c = step.content, lines;

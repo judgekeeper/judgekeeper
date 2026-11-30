@@ -575,6 +575,7 @@ def test_a_file_gone_while_the_page_is_open_is_said_on_the_result(serve, tmp_pat
     page = unescape(body.decode("utf-8"))
     assert resp.status == 200
     assert said in page and "Next:" not in page
+    assert "Fix what the line above says, then reload this page." in page  # a way on
     assert "<td>r1</td>" in page
 
 
