@@ -79,7 +79,6 @@ MAX_ENTRIES = 20_000  # files in a results folder (an MLflow store) looked at, a
 MONTHS = ("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")
 GROUPS = (("passed", "pass", "Answers you passed"), ("failed", "fail", "Answers you failed"))
 SAID = {"passed": "You passed", "failed": "You failed"}
-NEXT_NOT_SURE = "mark more answers with `{mark}`, then run `{command}` again."
 NO_DROP = round(targets.NO_DROP_MARGIN * 100)
 VERDICT_WORDS = {"worse": "Worse", "not_sure": "Not sure", "better": "Better",
                  "no_drop": f"No drop bigger than {NO_DROP} points"}
@@ -184,10 +183,9 @@ NEXT_SAME = "Next: nothing to do. Run `{command}` again after you change your LL
 NEXT_SAME_FILE = ("Next: nothing to do. After you change your LLM-as-a-judge again, run "
                   "`{command}`.")
 NEW_RESULTS = "<new results file>"
-# After a check took on the new judge and the overall result changed (start_label.VERDICTS)
+# After a check took on the new judge: the result when it changed or is not good enough yet
 RESULT_NOW = "Your result is now: {verdict}"
-NEXT_EARLY = "the result after this change is too early to tell. Mark more answers with `{mark}`."
-NEXT_FIX = "to improve your LLM-as-a-judge's rule, run `{command}`."  # needs work (front's)
+NEXT_NOT_SURE = "mark more answers with `{mark}`, then run `{command}` again."  # held
 # after grades taken in (took_left): no change to say
 NEXT_TOOK_EARLY = "your result is too early to tell. Mark more answers with `{mark}`."
 NEXT_EVAL = "Next: run your eval again, then run `{command}`."
@@ -683,6 +681,19 @@ def _command(state_or_path) -> str:
                      *([] if str(path) == "." else [runnable(str(path), labels=False)])))
 
 
+IN_FILE = "checked_in_file"  # start.json: the judge taken on came in a results file given
+
+
+def next_in_file(ws: Workspace) -> bool:
+    """Whether the next change comes in a new results file (start.json's IN_FILE, which
+    _adopt keeps): a plain `check` reads the file taken on again, so the Next line names
+    `check <new results file>` (front.result_next)."""
+    try:
+        return ws.data().get(IN_FILE) is True
+    except (OSError, ValueError, AttributeError):
+        return False
+
+
 def _new_file(state: State) -> bool:
     """Whether the next change comes in a new results file: a results file was given, not
     an MLflow store (mlruns/, mlflow.db), which takes the next run itself."""
@@ -694,6 +705,18 @@ def _next_change(state: State) -> str:
     if _new_file(state):
         return f"{program('check')} {NEW_RESULTS}"
     return _command(state)
+
+
+def next_as_plain(state: State, r: dict | None) -> tuple[list[str], str]:
+    """What the plain run right after says as its Next step (front.result_next, the one
+    place it is decided), with the lines before it, for the result `r` (None: too few marks
+    for one), from `check`'s own commands: the same steps, run from here."""
+    from judgekeeper import front
+
+    mark = mark_here(state.ws)  # as the plain run names it: it reads the file taken on
+    return front.result_next(state.ws, r, mark=mark, fix=_fix_command(state),
+                             check=_command(state),
+                             run=mark.replace(program("mark"), program(), 1))
 
 
 def _fix_command(state: State) -> str:
@@ -1944,13 +1967,15 @@ def _made_since_last_check(state: State, ids: list[str]) -> int:
     return min(len(ids), max(0, len(state.marks) - before)) if isinstance(before, int) else 0
 
 
-def _adopt(ws: Workspace, found, tested: dict[str, str]) -> None:
+def _adopt(ws: Workspace, found, tested: dict[str, str], in_file: bool = False) -> None:
     """After a check that is not "Worse", the marks test the new judge: start.json takes its
     grades (on the marks re-checked and the answers in the newest results), its rule, model
     and fingerprint, and pool-judge.jsonl its grades and reasons, so the result and `fix` are
     about the judge in the newest results. The groups the marks were picked from, and those
     groups' sizes, stay in `picked` (start_label.picked_numbers). The answers it has no grade
-    on keep an earlier judge's: `earlier_grades` names them, and no comparison uses those."""
+    on keep an earlier judge's: `earlier_grades` names them, and no comparison uses those.
+    `in_file`: the new grades came in a results file given (_new_file), so the next change
+    comes in a new one too (next_in_file)."""
     from judgekeeper.start_label import _write_json
 
     data = ws.data()
@@ -1970,6 +1995,9 @@ def _adopt(ws: Workspace, found, tested: dict[str, str]) -> None:
     if earlier:
         data["earlier_grades"] = earlier
     data.pop("results_left", None)  # back_to_marked's: about the judge before this one
+    data.pop(IN_FILE, None)
+    if in_file:
+        data[IN_FILE] = True
     _marked_rule_kept(data)
     from judgekeeper import before_after
 
@@ -2297,7 +2325,7 @@ def full(path: str, said: Said, pass_if: str | None = None) -> int:
     if not held:  # after "Worse" the old judge stays the reference until it comes back
         judge_setup.save(state.ws, new, found.metric)
         with page.one_at_a_time(state.ws.dir, said.say):  # two runs at once: one writes
-            _adopt(state.ws, found, tested)
+            _adopt(state.ws, found, tested, in_file=_new_file(state))
         _refresh_mistakes(state.ws)
     _report(state.ws, adopted=not held, worse=worse_step(
         old, new, start.kept_check(state.path, state.ws.root), state.ws, kept=True)
@@ -2305,16 +2333,17 @@ def full(path: str, said: Said, pass_if: str | None = None) -> int:
     if not given_results(path):
         _covered(state.ws)
     taken = found.results[0].rel if _new_file(state) and found.results else None  # a file given
-    if not held and _close_page(state.ws, said.say, file=taken,  # last: every file is written
-                                grades=not judge_setup.changes(old, new)):
+    if not held and _close_page(state.ws, said.say,  # last: every file is written. Its `mark`
+                                grades=not judge_setup.changes(old, new)):  # is the plain
+        # run's: the file taken on is the one it reads (_adopt's `given`)
         said.say()
-    mark = mark_here(state.ws, taken)  # the page's line names this `mark` too: one form
+    mark = mark_here(state.ws, taken)  # held: the file tried, marked as given
     # the Next line, from the pass mark in use now: one taken on above, or the one kept
     again = _command(state) + (f" --pass-if {quote_arg(state.pass_if)}" if held and state.pass_if
                                else "")  # a held one is re-checked with it, never the old
     then: str | None = None
     asks = False  # whether it asks for new marks: none, if a new mark can only wait (below)
-    if worse:
+    if worse:  # not taken on, and the eval still runs it: go back
         then = "Next: " + worse_step(old, new, _next_change(state), state.ws,
                                      again=_command(state))
     elif (picked["ask"] or unsure) and n < total and every:  # marks the results did not hold:
@@ -2324,27 +2353,29 @@ def full(path: str, said: Said, pass_if: str | None = None) -> int:
         asks = True
         need = PICK_MARKS - picked["new_marks"]
         then = "Next: " + next_marks(state.ws, next_new_marks(mark, need, again), need=need)
-    elif unsure:
+    elif unsure and held:  # "Not sure" with a big drop, not taken on: more marks settle it
         asks = True
-        then = "Next: " + next_marks(state.ws, NEXT_NOT_SURE.format(
-            mark=mark, command=again))
-    after = (_saved_result(state.ws) or _from_marks(state.ws)) if not held else None
+        then = "Next: " + next_marks(state.ws, NEXT_NOT_SURE.format(mark=mark, command=again))
+    after = _from_marks(state.ws) if not held else None  # the result the plain run shows
     level = (after or {}).get("verdict_level")
-    needs_work = then is None and level == "not_gate"  # taken on, and still work to do: fix
-    if after and level and (level != (before or {}).get("verdict_level") or needs_work):
-        said.say(RESULT_NOW.format(verdict=_verdict_words(after)))
-        if after.get("written_from") and fresh is None:  # else said with the numbers above
+    if not held and (level != (before or {}).get("verdict_level") or level != "gate"):
+        # taken on: the result, when it changed or is not good enough yet (none yet: too
+        # early to tell, as the plain run says it)
+        said.say(RESULT_NOW.format(verdict=_verdict_words(after if level else
+                                                          {"verdict_level": "too_early"})))
+        if after and after.get("written_from") and fresh is None:  # else said above
             said.say(written_from(old, new))
         said.say()
-    if (then is None and level in ("check", "too_early") or asks) and (after or {}).get(
-            "only_wait"):
-        wait = WAIT_NEXT if after.get("waiting") else NEXT_WAIT_MORE  # marks wait, or new ones would
+    if asks and (after or {}).get("only_wait"):  # a new mark could only wait
+        wait = WAIT_NEXT if after.get("waiting") else NEXT_WAIT_MORE
         then = "Next: " + wait.format(run=wait_run(state.ws))
-    elif then is None and level in ("check", "too_early"):  # nothing to do is not so
-        then = "Next: " + next_marks(state.ws, NEXT_EARLY.format(mark=mark))
-    elif needs_work:  # as the plain run says (front.NEXT_FIX)
-        then = "Next: " + NEXT_FIX.format(command=_fix_command(state))
-    said.say(then or _next_same(state))
+    if then is None:  # taken on: the plain run's own Next, said the same way (next_as_plain)
+        lines, step = next_as_plain(state, after if level else None)
+        for line in lines:
+            said.para(line)
+            said.say()
+        then = "Next: " + step
+    said.say(then)
     return EXIT_WORSE if big else EXIT_OK  # exit 1 only on a drop over NO_DROP points
 
 

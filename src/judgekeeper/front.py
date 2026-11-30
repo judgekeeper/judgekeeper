@@ -3706,6 +3706,59 @@ def _which_judge(ws: Workspace, found: start.Found) -> str | None:
     return f"This result is about your LLM-as-a-judge as it was{day}: {model}, {rule}."
 
 
+def _commands(talk: FrontTalk, saved: bool) -> dict:
+    """The commands result_next names, as this run gives them."""
+    return {"mark": _command_of(talk, saved, "mark"), "fix": _fix_command(talk),
+            "check": _check_command(talk), "run": _command_of(talk, saved)}
+
+
+def result_next(ws: Workspace, r: dict | None, mark: str, fix: str, check: str, run: str,
+                elsewhere: bool = False) -> tuple[list[str], str]:
+    """The plain run's Next step for the result `r` (without "Next: "), when no worse check
+    is kept and no new grades wait to be checked or compared, with the lines said just before
+    it: the one place this is decided, for the plain run (_result) and for `check` once it has
+    taken on a new LLM-as-a-judge (check.next_as_plain). `r` None: too few
+    marks for a result, so more marks (the plain run opens the page for them itself: `mark`
+    from anywhere else). The commands: `mark`, `fix`, `check` and the plain `run`, as the
+    caller names them; `elsewhere`: the marks test a file a check read elsewhere
+    (_checked_file). Then, or after a check given a file (check.next_in_file), the next change
+    comes in a new results file (NEXT_SAME_FILE)."""
+    from judgekeeper import check as checking
+    from judgekeeper import fix as fixing
+
+    if r is None:
+        return [], start_label.next_marks(ws, NEXT_MARK_MORE.format(command=mark))
+    step = report_page.next_step(r)
+    only = bool(r.get("only_wait"))  # a new mark would only wait: no line asks for one
+    if start_label.all_labeled(r) and step == "mark" and not only:  # none left to mark
+        labels = r["labels"]
+        first, then = start_label.all_marked_lines(
+            {"correct": labels["correct"], "wrong": labels["wrong"]},
+            start_label.mark_command(run), ws.data().get("pool"))
+        return [first], then.removeprefix("Next: ")
+    if r.get("waiting") or only:  # only the judge's grades on them can count them
+        return [], checking.WAIT_NEXT.format(run=checking.wait_run(ws))  # from here
+    if step == "mark" and r.get("only_skipped"):  # only a skipped one is left to mark
+        return [], start_label.next_only_skipped(r["only_skipped"], mark)
+    if step == "mark":  # too early to tell
+        return [], NEXT_MARK_MORE.format(command=mark)
+    if step == "fix" and not fixing.can_run(ws):  # fix would say the same: mark more first
+        # with exact numbers (one grade), marking more would not make them more certain; with
+        # every answer marked, fix's step: more questions first (next_marks)
+        return [fixing.NOT_ENOUGH], start_label.next_marks(
+            ws, (NEXT_MARK_MORE if report_page.shows_range(r) else NEXT_CONTINUE).format(
+                command=mark))
+    if step == "fix":
+        return [], NEXT_FIX.format(command=fix)
+    if waiting := (r.get("batches") or {}).get("waiting"):  # never "nothing to do" then
+        return [], (NEXT_MARK_NEWER_ONE if waiting == 1 else NEXT_MARK_NEWER).format(
+            command=mark, n=waiting)
+    if elsewhere or checking.next_in_file(ws):  # a plain `check` reads the same file again
+        return [], checking.NEXT_SAME_FILE.removeprefix("Next: ").format(
+            command=f"{program('check')} {checking.NEW_RESULTS}")
+    return [], NEXT_RESULT.format(command=check)
+
+
 def _check_command(talk: FrontTalk) -> str:
     """`judgekeeper check`, with the path when it is not this folder: a typed one with `/`
     between folders, as the line beside it names the files in it (textio.line_path)."""
@@ -3873,12 +3926,11 @@ def _result(talk: FrontTalk, ws: Workspace, found: start.Found, wait: bool, save
     ranges = report_page.shows_range(r)
     if start_label.all_labeled(r):  # nothing left to mark: no page
         if step == "mark" and not check and not only:
-            labels = r["labels"]
-            first, then = _all_marked_lines(talk, ws, {"correct": labels["correct"],
-                                                       "wrong": labels["wrong"]}, saved)
-            talk.para(first)
-            talk.say()
-            talk.para(then)
+            lines, then = result_next(ws, r, **_commands(talk, saved), elsewhere=elsewhere)
+            for line in lines:
+                talk.para(line)
+                talk.say()
+            talk.para("Next: " + then)
             return EXIT_NEEDS_YOU
     elif is_open(ws.dir):
         if ranges and not only:  # with no range shown, there is none to narrow
@@ -3913,30 +3965,11 @@ def _result(talk: FrontTalk, ws: Workspace, found: start.Found, wait: bool, save
         next_step = _recheck_step(talk, ws, grades_only=grades_only)
     elif compare:
         next_step = NEXT_COMPARE.format(command=_compare_command(talk, ws))
-    elif r.get("waiting") or only:  # only the judge's grades on them can count them
-        next_step = checking.WAIT_NEXT.format(run=checking.wait_run(ws))  # from here
-    elif step == "mark" and r.get("only_skipped"):  # only a skipped one is left to mark
-        next_step = start_label.next_only_skipped(r["only_skipped"],
-                                                  _command_of(talk, saved, "mark"))
-    elif step == "mark":  # too early to tell
-        next_step = NEXT_MARK_MORE.format(command=_command_of(talk, saved, "mark"))
-    elif step == "fix" and not fix.can_run(ws):  # fix would say the same: mark more first
-        talk.para(fix.NOT_ENOUGH)
-        talk.say()
-        # with exact numbers (one grade), marking more would not make them more certain; with
-        # every answer marked, fix's step: more questions first (next_marks)
-        next_step = start_label.next_marks(ws, (NEXT_MARK_MORE if ranges else NEXT_CONTINUE).format(
-            command=_command_of(talk, saved, "mark")))
-    elif step == "fix":
-        next_step = NEXT_FIX.format(command=_fix_command(talk))
-    elif waiting := (r.get("batches") or {}).get("waiting"):  # never "nothing to do" then
-        next_step = (NEXT_MARK_NEWER_ONE if waiting == 1 else NEXT_MARK_NEWER).format(
-            command=_command_of(talk, saved, "mark"), n=waiting)
-    elif elsewhere:
-        next_step = checking.NEXT_SAME_FILE.removeprefix("Next: ").format(
-            command=f"{program('check')} {checking.NEW_RESULTS}")
-    else:
-        next_step = NEXT_RESULT.format(command=_check_command(talk))
+    else:  # the result's own step: `check` that took on a new judge says the same
+        lines, next_step = result_next(ws, r, **_commands(talk, saved), elsewhere=elsewhere)
+        for line in lines:
+            talk.para(line)
+            talk.say()
     talk.para("Next: " + next_step)
     if opened is not None:
         page.serve(opened.server)
