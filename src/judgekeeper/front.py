@@ -2060,7 +2060,11 @@ def _other_names(found: start.Found, talk: FrontTalk) -> str | None:
     pool = [r for r in found.results if r.rel in found.used] or found.results[:1]
     read = max(pool, key=lambda r: r.date())
     said = []
+    given = (Path(talk.labels).resolve() if talk.labels and talk.labels != labels_mod.IN_RESULTS
+             else None)  # the --labels file: never results
     for name, columns, graded in find.other_names_beside(read.path, OTHERS):
+        if given is not None and (read.path.parent / name).resolve() == given:
+            continue
         rel = (Path(read.rel).parent / name).as_posix()
         command = f"`{talk.command_at(rel)}`"
         words = own_map.columns_said(columns)
