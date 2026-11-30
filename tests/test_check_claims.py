@@ -555,7 +555,7 @@ def test_the_same_rule_model_and_grades_has_not_changed(here, capsys):
 
 def test_a_check_on_a_given_file_names_one_mark_command(here, capsys):
     """44 of 50 marked, a copy graded again given to `check`: the page's line and the Next
-    line name the same `mark`, of the file the check took on."""
+    line name the same `mark`, the plain run's: it reads the file the check took on."""
     from judgekeeper import start, start_label
     from tests.start_projects import split
     from tests.test_check import _results
@@ -579,8 +579,16 @@ def test_a_check_on_a_given_file_names_one_mark_command(here, capsys):
     said = _flat(out)
     main(["--stop"])
     capsys.readouterr()
-    assert code == 0 and "run `judgekeeper mark regraded.json`." in said, out
-    assert said.count("`judgekeeper mark") == said.count("`judgekeeper mark regraded.json`") == 2
+    assert code == 0 and "run `judgekeeper mark`." in said, out
+    assert said.count("`judgekeeper mark") == said.count("`judgekeeper mark`") == 2, out
+    main(["--no-browser", "--port", "0"])
+    plain = _flat(capsys.readouterr().out)
+    main(["--stop"])
+    capsys.readouterr()
+    assert "Reading regraded.json" in plain, plain  # the same step, with the run's own flags
+    assert said.endswith("Next: run `judgekeeper mark` to mark more answers."), said
+    assert plain.endswith("Next: run `judgekeeper mark --port 0 --no-browser` to mark more "
+                          "answers."), plain
 
 
 def test_a_page_closed_for_new_grades_of_the_same_judge_says_older_grades(here, capsys):
@@ -596,5 +604,5 @@ def test_a_page_closed_for_new_grades_of_the_same_judge_says_older_grades(here, 
     capsys.readouterr()
     assert code == 0 and "Same model and rule as before" in said, out
     assert ("Your marking page closed because it showed your older grades. To open it with the "
-            "new grades, run `judgekeeper mark regraded.json`.") in said, said
+            "new grades, run `judgekeeper mark`.") in said, said
     assert "different LLM-as-a-judge" not in said, said

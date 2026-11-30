@@ -861,7 +861,9 @@ def _page_line_stands_apart(out: str) -> None:
 
 def test_a_check_that_takes_on_a_given_file_names_it_for_the_page(here, capsys, no_calls,
                                                                     monkeypatch):
-    """`mark` alone reads the newest results, which may not be the file the check took on."""
+    """The page's line names the plain run's `mark`: it reads the newest results, here the
+    file the check took on; a newer one later is a change it says (Your LLM-as-a-judge
+    changed since your marks)."""
     verdicts = split(20, 20)
     table_project(here, verdicts, name="evals/results.csv", model="bike-grader-v1")
     assert run(capsys)[0] == 0
@@ -872,7 +874,7 @@ def test_a_check_that_takes_on_a_given_file_names_it_for_the_page(here, capsys, 
     table_project(here, other, name="evals/results-v2.csv", model="bike-grader-v2")
     _page_open(monkeypatch)
     code, out, _ = run(capsys, "check", "evals/results-v2.csv")
-    closed = check.PAGE_CLOSED.format(mark="judgekeeper mark evals/results-v2.csv")
+    closed = check.PAGE_CLOSED.format(mark="judgekeeper mark")
     assert code == 0 and closed in flat(out), flat(out)
 
 
