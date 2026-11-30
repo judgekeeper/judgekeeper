@@ -135,6 +135,14 @@ MOVED = {
     "not_sure": ("Too early to tell whether your LLM-as-a-judge moved. These {n} labels can't "
                  "rule out a drop of up to {d} points."),
 }
+# The same when the marks are yours (the page, --labels), as the table says ("Agreed with you")
+MOVED_YOURS = MOVED | {
+    "worse": ("Your LLM-as-a-judge moved: on the {n} answers you marked, it agrees with you "
+              "less than before."),
+    "no_drop": ("Your LLM-as-a-judge did not get worse on the {n} answers you marked. If your "
+                "scores changed, look at the answers of your agent or chatbot first."),
+    "better": "Your LLM-as-a-judge now agrees with you more than before, on the {n} answers you marked.",
+}
 NONE_IN = ("None of your {n} is in your new results. judgekeeper matches a marked answer "
            "only when the question and the answer text are the same, word for word.")
 NEXT_GIVEN = ("Next: run `{command} " + "<new results file>" + "`, or run `{command}` in your "
@@ -1086,10 +1094,11 @@ def _identity_moved(state: State, found) -> bool:
     return was != now
 
 
-def moved_line(g: dict, drop: int | None) -> str | None:
+def moved_line(g: dict, drop: int | None, yours: bool = False) -> str | None:
     """"Did your check move": its one line from the groups' verdicts (outcome), or None when
     fewer than ROUGH answers of either kind were compared. A group whose paired range is all
-    above 0, with none worse or not sure, says it rose instead of "did not get worse"."""
+    above 0, with none worse or not sure, says it rose instead of "did not get worse".
+    `yours`: the marks are the person's own (_yours), so it says "you" (MOVED_YOURS)."""
     if min(g[key]["n"] for key, _, _ in SIDES) < targets.ROUGH:
         return None
     kind = outcome(g)
@@ -1099,7 +1108,15 @@ def moved_line(g: dict, drop: int | None) -> str | None:
         return None
     if drop is None:  # none of the marks' sizes could see a drop: the widest range end
         drop = max(_worst(g[key]["low"]) for key, _, _ in SIDES)
-    return MOVED[kind].format(n=sum(g[key]["n"] for key, _, _ in SIDES), d=drop)
+    return (MOVED_YOURS if yours else MOVED)[kind].format(
+        n=sum(g[key]["n"] for key, _, _ in SIDES), d=drop)
+
+
+def _yours(ws: Workspace) -> bool:
+    """Whether every mark that counts was made on the page or brought with --labels: none of
+    them came from a Label Studio export, whose marks are other people's."""
+    m = marks.read(ws.marks)
+    return all(m.last[i]["by"] != marks.BY_LABEL_STUDIO for i in m.counted())
 
 
 def result_line(g: dict) -> str | None:
@@ -2240,7 +2257,7 @@ def full(path: str, said: Said, pass_if: str | None = None) -> int:
     worse = [k for k in ("failed", "passed") if g[k]["verdict"] == "worse"]
     unsure = [k for k in ("failed", "passed") if g[k]["verdict"] == "not_sure"]
     if changed or _identity_moved(state, found):
-        moved = moved_line(g, drop)
+        moved = moved_line(g, drop, yours=_yours(state.ws))
         if moved:
             said.para(moved)
             said.say()
