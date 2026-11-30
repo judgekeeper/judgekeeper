@@ -62,7 +62,9 @@ def test_a_before_on_the_marked_judges_results_only_compares(tmp_path, monkeypat
     assert "check results.csv" not in out, out  # its LLM-as-a-judge is the one marked with
     # the broken answers are new: not added under the judge taken on, and said so once
     assert out.count(f"{BROKE} new answers in results.csv are not added for marking") == 1, out
-    assert "Next: nothing to do." in out, out  # the project's: a --before moves nothing
+    # one Next, the comparison's, last: with 8 broken and exit 1 there is something to do
+    assert out.count("Next:") == 1 and "nothing to do" not in out, out
+    assert out.endswith("Next: fix what broke or undo your change, then run your eval again."), out
 
 
 @pytest.mark.parametrize("models", [None, ("judge-old", "judge-new")], ids=["unnamed", "named"])
