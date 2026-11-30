@@ -1181,9 +1181,9 @@ def _entries(before: dict | None) -> dict:
 def _before(old: dict | None, marks_hash: str, reviewers: list) -> dict | None:
     """result.json's `before`: each agent-as-a-judge's numbers from the last check that had
     it, with that check's marks_hash and made_at. The last check's numbers go in, by name,
-    over the ones kept, unless they are the same as now on the same marks (looked at again,
-    as the result page does on every view): then the ones that name had stay. A name left
-    out of a check (another --model) keeps its numbers."""
+    over the ones kept, unless the check is looked at again (the same names, each with the
+    same numbers on the same marks, as the result page does on every view): then the ones
+    that name had stay. A name left out of a check (another --model) keeps its numbers."""
     if old is None:
         return None
     kept = _valid_before(old.get("before"))
@@ -1193,9 +1193,10 @@ def _before(old: dict | None, marks_hash: str, reviewers: list) -> dict | None:
     if not isinstance(last_hash, str) or not last:
         return kept
     now = dict(zip((_whose(r) for r in reviewers), _kept_numbers(reviewers), strict=True))
+    again = last_hash == marks_hash and {_whose(e) for e in last} <= set(now)
     merged, took = _entries(kept), False
     for entry in last:
-        if last_hash == marks_hash and now.get(_whose(entry)) == entry:
+        if again and now.get(_whose(entry)) == entry:
             continue
         merged[_whose(entry)] = {**entry, "marks_hash": last_hash, "made_at": old.get("made_at")}
         took = True
@@ -1220,12 +1221,14 @@ def _last_check(old: dict | None, reviewer: str | None) -> frozenset:
 def _then(entry: dict, before: dict | None, names: frozenset, reviewers: list,
           folder: Path, last: frozenset = frozenset()) -> dict | None:
     """The earlier numbers `entry` is compared with: its own name's (_whose: a hidden name by
-    its hash). Else, when one name the last check had (`last`, _last_check) is in the picks
-    no more (a rename), that one's, as long as one agent-as-a-judge now has no numbers of its
-    own; else none."""
+    its hash). Else, for a name the last check did not have (`last`, _last_check), when one
+    name it had is in the picks no more (a rename), that one's, as long as one
+    agent-as-a-judge now has no numbers of its own; else none."""
     entries = _entries(before)
     if _whose(entry) in entries:
         return entries[_whose(entry)]
+    if _whose(entry) in last:  # not a new name: never another's numbers
+        return None
     named = {_hidden_sha(name, folder) or name for name in names}
     gone = [e for who, e in entries.items() if who not in named and who in last]
     if len(gone) != 1 or sum(_whose(r) not in entries for r in reviewers) != 1:

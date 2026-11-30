@@ -38,7 +38,8 @@ def test_a_key_judge_numbers_are_never_another_judge_numbers(here):
     write_judges(here, "two.jsonl", **{FAKE_KEY: reviewer_first, "judge-B": lambda i: 0})
     model_lines(here, "two.jsonl")
     lines = model_lines(here, "two.jsonl", "judge-B")
-    assert since(lines) == [], lines
+    assert since(lines) == [  # judge-B was in the last check: its own numbers
+        "Since the last check, on the same marks, no number changed."], lines
     assert not any("(then" in x for x in lines), lines
 
 
