@@ -22,16 +22,23 @@ def humans(records):
     return [r for r in records if r.annotator_kind == HUMAN]
 
 
-def test_ratings_hold_every_persons_label_where_two_or_more_people_labelled(tmp_path):
+def test_ratings_hold_every_persons_label_when_two_or_more_people_labelled(tmp_path):
     path = write(tmp_path / "e.json", [
         task(1, [(2, "Pass"), (3, "Fail")]),  # they disagree: no mark, but both are ratings
         task(2, [(2, "Pass"), (3, "Pass")]),
-        task(3, [(2, "Pass")]),  # one person: no rating
+        task(3, [(2, "Pass")]),  # one person here: a rating too (how many each labelled)
     ])
     records = read_label_studio(path)
     assert [(r.target_id, r.metadata["who"], r.label) for r in records.ratings] == [
-        ("101", 2, "Pass"), ("101", 3, "Fail"), ("102", 2, "Pass"), ("102", 3, "Pass")]
+        ("101", 2, "Pass"), ("101", 3, "Fail"), ("102", 2, "Pass"), ("102", 3, "Pass"),
+        ("103", 2, "Pass")]
     assert len(humans(records)) == 2  # the marks: tasks 2 and 3 only
+
+
+def test_one_person_has_no_ratings(tmp_path):
+    """One person's labels are the marks: no numbers between people."""
+    path = write(tmp_path / "e.json", [task(1, [(2, "Pass")]), task(2, [(2, "Fail")])])
+    assert read_label_studio(path).ratings == []
 
 
 def test_a_cancelled_annotation_is_no_rating(tmp_path):
@@ -98,12 +105,13 @@ def test_a_label_nobody_replaced_has_no_earlier(tmp_path):
     assert "earlier" not in mark.metadata
 
 
-def test_the_real_export_has_ratings_of_its_tasks_with_two_people():
+def test_the_real_export_has_ratings_of_every_persons_tasks():
     records = read_label_studio(SEVERAL_PEOPLE)
     by_task: dict[str, set] = {}
     for r in records.ratings:
         by_task.setdefault(r.target_id, set()).add(r.metadata["who"])
-    assert by_task and all(len(people) >= 2 for people in by_task.values())
+    assert any(len(people) >= 2 for people in by_task.values())
+    assert any(len(people) == 1 for people in by_task.values())  # one person's tasks too
 
 
 # The flat exports -------------------------------------------------------------------------
@@ -121,7 +129,7 @@ FLAT = [
 def test_a_flat_json_export_has_ratings_and_seconds(tmp_path):
     records = read_label_studio(write(tmp_path / "min.json", FLAT))
     assert sorted((r.target_id, r.metadata["who"], r.label) for r in records.ratings) == [
-        ("1", 2, "Pass"), ("1", 3, "Fail")]
+        ("1", 2, "Pass"), ("1", 3, "Fail"), ("2", 2, "Pass")]
     (mark,) = humans(records)  # task 2; task 1's people disagree
     assert mark.metadata == {"who": 2, "seconds": 3.0, "annotation": 12}
 
@@ -133,7 +141,7 @@ def test_a_csv_export_has_ratings_and_seconds(tmp_path):
         w.writeheader()
         w.writerows(FLAT)
     records = read_label_studio(path)
-    assert len(records.ratings) == 2
+    assert len(records.ratings) == 3  # task 1's two people, and task 2's one
     assert humans(records)[0].metadata["seconds"] == 3.0
 
 

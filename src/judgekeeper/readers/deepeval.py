@@ -160,9 +160,12 @@ def read_deepeval(path: str | Path) -> RecordList:
 
     def read_case(row: tuple[dict, bool]) -> None:
         case, conversational = row
+        shown = {}
         if conversational:
             item_input = case.get("scenario") or canonical_json(case.get("turns") or [])
             output = ""
+            if case.get("scenario") and isinstance(case.get("turns"), list) and case["turns"]:
+                shown = {"turns": case["turns"]}  # for the page: the scenario hides them
         else:
             item_input, output = case.get("input"), case.get("actualOutput")
         name = case.get("name")
@@ -195,7 +198,7 @@ def read_deepeval(path: str | Path) -> RecordList:
                 score=md.get("score"), explanation=md.get("reason") or (error_type(md["error"]) if md.get("error")
                                                  else None),
                 input=item_input, output=output, evaluator=evaluator, created_at=created_at,
-                mark=_mark(md, label, conversational, graded)))
+                mark=_mark(md, label, conversational, graded), metadata=dict(shown)))
 
     read_rows(records, enumerate(cases, 1), read_case)
     all_damaged(path, "DeepEval", records)

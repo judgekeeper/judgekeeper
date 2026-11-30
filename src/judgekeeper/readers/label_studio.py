@@ -105,7 +105,7 @@ def read_label_studio(path: str | Path, metric: str | None = None) -> RecordList
         raise NoAnswerKey(path.name, keys[2])
 
     records = RecordList(ids_derived=False, unit="task")
-    records.ratings = []  # every person's label on a task two or more people labelled
+    records.ratings = []  # every person's label, when two or more people labelled
     chosen = _grader_version(tasks, version)
     stats = _Stats()
 
@@ -121,6 +121,7 @@ def read_label_studio(path: str | Path, metric: str | None = None) -> RecordList
         isinstance(p, int) and not isinstance(p, bool)
         for _, t in tasks for p in (t.get("predictions") if isinstance(
             t.get("predictions"), list) else []))
+    _people_only_with_two(records)
     return records
 
 
@@ -367,13 +368,18 @@ def _human(found: list[dict], stats: _Stats):
 
 
 def _ratings(found: list[dict]) -> list[tuple]:
-    """(who, word, time) of each person's label on a task two or more people labelled: all of
-    them, the ones they disagree on too (the agreement between people is worked out from
-    these)."""
-    named = [x for x in found if x["who"] is not None]
-    if len({x["who"] for x in named}) < 2:
-        return []
-    return [(x["who"], x["word"], x["at"]) for x in named]
+    """(who, word, time) of each person's label on a task, the ones people disagree on too:
+    how much they agree is worked out from the tasks two or more labelled (people.between),
+    how many each labelled and the check against each from all of a person's own
+    (_people_only_with_two)."""
+    return [(x["who"], x["word"], x["at"]) for x in found if x["who"] is not None]
+
+
+def _people_only_with_two(records) -> None:
+    """No ratings when fewer than two people labelled anything: one person's labels are the
+    marks, with no numbers between people."""
+    if len({r.metadata["who"] for r in records.ratings}) < 2:
+        records.ratings = []
 
 
 # What the file said ----------------------------------------------------------------------
@@ -496,6 +502,7 @@ def _read_flat(path: Path, rows: list, metric: str | None) -> RecordList:
     if disagreed:
         many, one = DISAGREED
         records.notes.append(one if disagreed == 1 else many.format(n=disagreed))
+    _people_only_with_two(records)
     return records
 
 

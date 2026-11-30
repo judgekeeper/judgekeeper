@@ -486,14 +486,15 @@ def keep_programs_out_of_project(path: str) -> None:
         pass
 
 
-def refuse_linked_folder(path: str) -> None:
+def refuse_linked_folder(path: str, command: str | None = None) -> None:
     """Stop (StartError) when the project's .judgekeeper/, or anything in it, is a link: once,
-    before any command does its work, so none writes through it (`fix` writes in fix/)."""
+    before any command does its work, so none writes through it (`fix` writes in fix/).
+    `command`: the program to run again, when not program() (`judgekeeper steps`)."""
     from judgekeeper import project, start_label
 
     given = Path(path)
     if given.exists():
-        start_label.refuse_links(start_label.Workspace(project.project_of(given)))
+        start_label.refuse_links(start_label.Workspace(project.project_of(given)), command)
 
 
 def hide_project_keys(path: str) -> None:
@@ -688,10 +689,15 @@ def _main(argv: list[str] | None) -> int:
         if not textio.next_said:  # a removed command or a page flag said its Next: line
             _next(NEXT_HELP.replace("{command}", program(_command(args_list) or "") + " --help"))
         return EXIT_USAGE
+    from judgekeeper import find
+
+    find.labels_given.clear()  # an earlier run's --labels in this process: not this run's
     try:
         keep_programs_out_of_project(args.path or ".")
         try:
-            refuse_linked_folder(args.path or ".")
+            if not getattr(args, "stop", False):  # --stop writes nothing: it closes the page
+                refuse_linked_folder(args.path or ".",  # `steps` is its own page: named
+                                     program("steps") if args.command == "steps" else None)
         except StartError:  # before any command: the version line it would have said first
             _say(f"judgekeeper {__version__}")
             _say("")

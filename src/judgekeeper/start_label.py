@@ -191,9 +191,10 @@ def _start_strata(path: Path) -> tuple:
     return batches.strata(read_cached(path, _load_start))
 
 
-def refuse_links(ws: Workspace) -> None:
+def refuse_links(ws: Workspace, command: str | None = None) -> None:
     """Stop (StartError) when `ws.dir`, or anything in it, is a link, or when page.log, which
-    the page adds to, has a second name (a hard link)."""
+    the page adds to, has a second name (a hard link). `command`: what to run again (the
+    command as typed), else program()."""
     from judgekeeper.background import LOG
     from judgekeeper.start import StartError
 
@@ -207,9 +208,10 @@ def refuse_links(ws: Workspace) -> None:
     if link is not None:
         raise StartError(LINK.format(path=shown(link),
                                      kind="folder" if link.is_dir() else "file",
-                                     program=program()))
+                                     program=command or program()))
     if hard_linked(ws.dir / LOG):
-        raise StartError(HARD_LINK.format(path=shown(ws.dir / LOG), program=program()))
+        raise StartError(HARD_LINK.format(path=shown(ws.dir / LOG),
+                                          program=command or program()))
 
 
 def check_writable(ws: Workspace) -> None:
@@ -359,7 +361,8 @@ def prepare(found, say, ws: Workspace | None = None, keep_marks: bool = False) -
     for q in queue:
         a = answers[q["id"]]
         pool.append({"id": a.id, "input": a.input, "output": a.output, **a.agent,
-                     **({"case": a.case} if a.case else {})})  # project.same_questions
+                     **({"case": a.case} if a.case else {}),  # project.same_questions
+                     **({"turns": a.turns} if a.turns else {})})  # shown on the page
         records.append(judge_record(a, found))
     pool = _scrubbed(pool)
     write_replacing(ws.pool, "".join(json.dumps(p, ensure_ascii=False) + "\n" for p in pool))
@@ -1108,6 +1111,7 @@ class StartSession(LabelSession):
                                                        raw.get("output")),
                 "output": answer_or_id(raw, i["id"]), "label": i["label"],
                 "skipped": i["deferred"],
+                **({"turns": raw["turns"]} if isinstance(raw.get("turns"), list) else {}),
                 **({"run": self.runs[i["id"]]} if i["id"] in self.runs else {})}
 
     def state(self) -> dict:

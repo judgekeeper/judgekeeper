@@ -537,6 +537,9 @@ def run(path: str | Path = ".", tool: str | None = None, metric: str | None = No
 
 def go(talk: FrontTalk, path: Path, wait: bool, stop: bool, marking: bool) -> int:
     """`judgekeeper`, or (`marking`) `judgekeeper mark`. Returns the exit code."""
+    find.labels_given.clear()
+    if talk.labels and talk.labels != labels_mod.IN_RESULTS:  # labels, never the results
+        find.labels_given.add(Path(talk.labels).resolve())
     talk.say(f"judgekeeper {__version__}")
     talk.say()
     hook = old_hook(path)
@@ -3266,6 +3269,12 @@ def _waiting(talk: FrontTalk, ws: Workspace, found: start.Found, head: list[str]
             else _recheck_step(talk, ws, grades_only=not changed))
 
 
+def _said_regraded(head: list[str]) -> bool:
+    """Whether the head lines say the answers were graded again (_regraded_line), so the
+    numbers wait for `check` to compare the new grades."""
+    return any(line.startswith(REGRADED.split("{file}")[0]) for line in head)
+
+
 def _fix_next(talk: FrontTalk, ws: Workspace, session) -> str | None:
     """With every answer marked: the result's own Next line when it needs work and `fix` can
     run (report_page.next_step, as the plain run and the result page say it), else None."""
@@ -3471,6 +3480,8 @@ def _page(talk: FrontTalk, ws: Workspace, counts: dict, wait: bool, saved: bool,
         talk.say()
         talk.para("Next: " + then if then  # the new answers wait for a check
                   else _wait_step(ws) if waits is not None
+                  else "Next: " + _recheck_step(talk, ws, grades_only=True)
+                  if _said_regraded(head)  # "To compare, run check": the plain run's Next
                   else _fix_next(talk, ws, session)  # what the result says: fix
                   or _all_marked_lines(talk, ws, counts, saved)[1])  # they join later
         if opened is not None and opened.server is not None:
