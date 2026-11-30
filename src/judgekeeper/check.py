@@ -2743,6 +2743,26 @@ def last_check(ws: Workspace) -> dict | None:
     return {"judge": ", ".join(names) or None, "lines": lines}
 
 
+def page_worse(ws: Workspace) -> str | None:
+    """For the result page the marking page serves, which reads no results: the next step
+    after the last check (worse_step, as report.html says it) when that check found the new
+    judge worse, the marks still test the old one and none was made since. None otherwise."""
+    checks = _history(ws)
+    saved = judge_setup.read(ws)
+    if not checks or saved is None or last_check(ws) is None:
+        return None
+    last = checks[-1]
+    if judge_setup.hash_of(last.get("before") or {}) != saved["setup_hash"] \
+            or not isinstance(last.get("after"), dict):
+        return None
+    read = marks.read(ws.marks)
+    time = str(last.get("time") or "")
+    if any(str(x.get("at") or "") > time for x in read.last.values()):
+        return None
+    return worse_step(last["before"], last["after"], start.kept_check(".", ws.root), ws,
+                      kept=True)
+
+
 def open_worse(ws: Workspace, found, held: bool = False) -> dict | None:
     """The last check, when it found the judge in the newest results (`found`) worse than the
     one the marks test, and no mark was made since: checking again says the same, so the next
