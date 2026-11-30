@@ -47,7 +47,8 @@ def waiting_line(n: int, changed: bool = False, worse: bool = False) -> str:
     what = "your changed LLM-as-a-judge" if changed else "changed grades"
     they = "it waits" if n == 1 else "they wait"
     then = ("you go back to your old LLM-as-a-judge or check a changed one" if worse
-            else "your changed LLM-as-a-judge is checked")
+            else "your changed LLM-as-a-judge is checked" if changed
+            else "the new grades are checked")  # the same judge, graded again
     return f"{plural(n, 'new answer', 'new answers')} came with {what}, so {they} until {then}."
 
 

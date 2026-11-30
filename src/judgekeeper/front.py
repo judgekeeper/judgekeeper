@@ -209,6 +209,7 @@ NEXT_FEW_ANSWERS = ("mark your {n} answers on the page. Your marks are kept for 
                     "eval to make more answers (that makes model calls), and run `{command}` "
                     "again.")
 NEXT_CHECK = "run `{command}` to re-check your changed LLM-as-a-judge on your marks."
+NEXT_CHECK_GRADES = "run `{command}` to check the new grades on your marks."  # graded again
 NEXT_COMPARE = "run `{command}` to compare the new grades with your marks."  # after REGRADED
 NEXT_RESULT = ("nothing to do. When you change your LLM-as-a-judge or update your eval tool, run "
                "`{command}`.")
@@ -3225,6 +3226,7 @@ def _marking(talk: FrontTalk, ws: Workspace, found: start.Found, wait: bool, sav
     every = bool(session.items) and all(i["label"] for i in session.items)
     if enough and not marking:
         return _result(talk, ws, found, wait, saved, head, check=bool(changed or grades),
+                       grades_only=bool(grades) and not changed,
                        elsewhere=bool(elsewhere) or before_marked, compare=bool(regraded),
                        worse_said=any(x.startswith(HELD_WORSE[:20]) for x in head), seen=seen)
     if not enough and ws.result_json.is_file():  # a mark taken back since: no result now
@@ -3255,7 +3257,7 @@ def _waiting(talk: FrontTalk, ws: Workspace, found: start.Found, head: list[str]
     was = check.open_worse(ws, found)
     head.append(batches.waiting_line(n, changed, worse=was is not None))
     return (check.worse_step(was["before"], was["after"], _check_command(talk), ws) if was
-            else _recheck_step(talk, ws))
+            else _recheck_step(talk, ws, grades_only=not changed))
 
 
 def _fix_next(talk: FrontTalk, ws: Workspace, session) -> str | None:
@@ -3692,9 +3694,10 @@ def _check_command(talk: FrontTalk) -> str:
     return " ".join((program("check"), *path))
 
 
-def _recheck_step(talk: FrontTalk, ws: Workspace) -> str:
+def _recheck_step(talk: FrontTalk, ws: Workspace, grades_only: bool = False) -> str:
     """The step that re-checks this run's LLM-as-a-judge (_compare_command). A pass mark the
-    eval or judgekeeper.toml sets is changed there: `check --pass-if` would refuse it."""
+    eval or judgekeeper.toml sets is changed there: `check --pass-if` would refuse it.
+    `grades_only`: the same LLM-as-a-judge graded again, so its grades are what changed."""
     rule = talk.options.get("pass_if")
     pm = ws.data().get("pass_mark") or {}
     if rule and pm and pm.get("source") != "pass_if":
@@ -3702,7 +3705,8 @@ def _recheck_step(talk: FrontTalk, ws: Workspace) -> str:
 
         return check.NEXT_MARK_ELSEWHERE.format(
             where=check.mark_set_in(pm, _check_command(talk)))
-    return NEXT_CHECK.format(command=_compare_command(talk, ws))
+    return (NEXT_CHECK_GRADES if grades_only else NEXT_CHECK).format(
+        command=_compare_command(talk, ws))
 
 
 def _compare_command(talk: FrontTalk, ws: Workspace) -> str:
@@ -3727,7 +3731,7 @@ def _fix_command(talk: FrontTalk) -> str:
 
 def _result(talk: FrontTalk, ws: Workspace, found: start.Found, wait: bool, saved: bool,
             head: list[str], check: bool = False, elsewhere: bool = False,
-            compare: bool = False, worse_said: bool = False,
+            compare: bool = False, worse_said: bool = False, grades_only: bool = False,
             seen: Workspace | None = None) -> int:
     """Step 2: the result from the marks, saved; whether the page is open. `check`: the
     judge changed since the marks, so the Next: line is `judgekeeper check`. `elsewhere`: the
@@ -3871,7 +3875,7 @@ def _result(talk: FrontTalk, ws: Workspace, found: start.Found, wait: bool, save
             talk.say(line)
         next_step = few[2]
     elif check:
-        next_step = _recheck_step(talk, ws)
+        next_step = _recheck_step(talk, ws, grades_only=grades_only)
     elif compare:
         next_step = NEXT_COMPARE.format(command=_compare_command(talk, ws))
     elif r.get("waiting") or only:  # only the judge's grades on them can count them
