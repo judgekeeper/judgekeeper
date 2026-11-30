@@ -3211,6 +3211,8 @@ def _marking(talk: FrontTalk, ws: Workspace, found: start.Found, wait: bool, sav
         head.append(took)
     if not first and (nested := _below_here(talk, found)):  # never read with these: named
         head.append(nested)
+    if not first and (renamed := _other_names(found, talk)):  # as Find says it on a first run
+        head.append(renamed)
     with page.one_at_a_time(ws.dir, talk.say):  # two runs at once: one writes the marks
         _import_labels(talk, ws, found, first, saved)
     session = StartSession(ws)

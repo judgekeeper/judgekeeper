@@ -26,3 +26,23 @@ def test_the_labels_file_given_is_never_a_file_not_read(tmp_path, monkeypatch, c
     background.stop(tmp_path / ".judgekeeper")
     assert "Added 80 marks from labels.csv" in said, said
     assert "labels.csv is newer than" not in said and "was not read" not in said, said
+
+
+def test_a_newer_file_under_other_names_is_named_on_a_later_run(tmp_path, monkeypatch, capsys):
+    """After marking began, a newer results-v2.csv with `response` for its answers was never
+    named: only the first run (Find) said such a file was not read."""
+    from tests.test_regrade_files import project
+
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("CI", "true")
+    project(tmp_path)  # results.csv, every answer marked
+    rows = [{**_row(i, 5), "response": f"Answer {i}, again."} for i in range(60)]
+    _write(tmp_path / "results-v2.csv", rows, ("input", "response", "verdict", "reason"))
+    later = os.path.getmtime(tmp_path / "results.csv") + 5
+    os.utime(tmp_path / "results-v2.csv", (later, later))
+    _, out, err = run(capsys, "--no-browser", "--port", "0")
+    said = flat(out + err)
+    background.stop(tmp_path / ".judgekeeper")
+    assert ("results-v2.csv is newer than results.csv but has other column names "
+            in said), said
+    assert "so it was not read. To read it, run `judgekeeper results-v2.csv" in said, said
