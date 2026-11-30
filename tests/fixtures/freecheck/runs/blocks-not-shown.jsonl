@@ -1,0 +1,2 @@
+{"id": "r1", "steps": [{"role": "user", "content": [{"type": "text", "text": "Look at this:"}, {"type": "image", "source": {"type": "base64", "media_type": "image/png", "data": "iVBORw0KGgoAAAANSUhEUg"}}, {"type": "document", "source": {"type": "text", "data": "A hidden page."}}, {"type": "Image"}, {"type": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"}, {"type": 7}, {"source": {}}, "Thanks."]}, {"role": "assistant", "content": [{"type": "text", "text": "I see it."}]}]}
+{"id": "r2", "steps": [{"role": "user", "content": "Hi."}]}

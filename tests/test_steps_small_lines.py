@@ -42,3 +42,22 @@ def test_the_import_file_given_to_steps_points_to_the_export(here, capsys):
     assert flat.count("Next:") == 1 and flat.endswith(
         "Next: label the runs in Label Studio (the first wrong step, 0 if all fine), export "
         "the project as JSON and run `judgekeeper steps EXPORT.json`."), said
+
+
+@pytest.mark.parametrize(("block", "line"), [
+    ({"type": "image", "source": {"type": "base64", "data": "iVBORw0KGgo" * 50}},
+     "(image not shown)"),
+    ({"type": "document", "source": {}}, "(document not shown)"),
+    ({"type": "x" * 300}, "(a block not shown)"),
+    ({"type": "sk-ant-api03-" + "a" * 40}, "(a block not shown)"),
+    ({"source": {}}, "(a block not shown)"),
+])
+def test_a_block_judgekeeper_does_not_show_is_named_not_dropped(block, line):
+    """An image (or any other block) in a step was left out without a word: the person
+    marking it never knew the agent saw something there."""
+    from judgekeeper import steps
+
+    text = steps.step_text({"role": "user", "content": [{"type": "text", "text": "Look:"},
+                                                          block]})
+    assert text == f"Look:\n{line}"
+    assert "iVBOR" not in text

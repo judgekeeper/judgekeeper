@@ -24,6 +24,7 @@ import hmac
 import json
 import math
 import random
+import re
 import secrets
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -155,9 +156,18 @@ def _call_line(name, arguments) -> str:
     return f"Tool call: {_text(name)}({'' if arguments is None else _text(arguments)})"
 
 
+def _not_shown(kind) -> str:
+    """The line for a block judgekeeper does not show (an image, a document): its kind when
+    that is a short plain word, never what it holds."""
+    if isinstance(kind, str) and re.fullmatch(r"[a-z][a-z0-9_]{0,29}", kind):
+        return f"({kind} not shown)"
+    return "(a block not shown)"
+
+
 def _block_lines(block) -> list[str]:
     """The readable lines of one content block (Anthropic style): text, a tool call, a tool
-    result. Any other kind of block, and any other key, is left out."""
+    result. Any other kind of block is named by its kind (_not_shown); any other key is left
+    out."""
     if isinstance(block, str):
         return [block] if block else []
     if not isinstance(block, dict):
@@ -172,7 +182,7 @@ def _block_lines(block) -> list[str]:
         text = ("\n".join(x for b in content for x in _block_lines(b))
                 if isinstance(content, list) else _text(content))
         return [f"Tool result: {text}"]
-    return []
+    return [_not_shown(kind)]
 
 
 def step_text(step: dict) -> str:
