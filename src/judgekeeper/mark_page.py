@@ -505,17 +505,24 @@ __TOP__
       .split(/[^a-z0-9]+/).some(function (w) { return OUTPUT_WORDS.indexOf(w) > -1; });
   }
   // A DeepEval conversation (readers/deepeval): its turns as JSON text and no output of its
-  // own. Its turns as [[role, content], ...], else null.
+  // own, or its scenario as the question and its turns beside it (`turns`). Its scenario and
+  // turns as [[role, content], ...], else null.
   function turns(it) {
-    var value = it.input, list;
-    if (typeof value !== "string" || value.charAt(0) !== "[" ||
-        String(it.output == null ? "" : it.output).trim()) { return null; }
-    try { list = JSON.parse(value); } catch (e) { return null; }
+    var value = it.input, list, scenario = Array.isArray(it.turns);
+    if (String(it.output == null ? "" : it.output).trim()) { return null; }
+    if (scenario) {
+      list = it.turns;
+    } else {
+      if (typeof value !== "string" || value.charAt(0) !== "[") { return null; }
+      try { list = JSON.parse(value); } catch (e) { return null; }
+    }
     if (!Array.isArray(list) || !list.length || !list.every(function (t) {
       return t && typeof t === "object" && typeof t.role === "string" &&
         typeof t.content === "string";
     })) { return null; }
-    return list.map(function (t) { return [t.role, t.content]; });
+    var said = list.map(function (t) { return [t.role, t.content]; });
+    if (scenario && typeof value === "string" && value.trim()) { said.unshift(["scenario", value]); }
+    return said;
   }
   function question(it) {
     var value = it.input, said = turns(it);

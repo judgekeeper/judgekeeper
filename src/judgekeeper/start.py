@@ -535,6 +535,7 @@ class Answer:
     pass_mark: float | None = None  # the pass mark `score` was held against, when known
     pass_op: str | None = None  # how: ">=", ">", "<=" or "<"; None when only the data can tell
     case: str | None = None  # the file's own test-case id, when it has one (_names_cases)
+    turns: list | None = None  # a DeepEval conversation's turns, its scenario the question
 
 
 @dataclass
@@ -754,7 +755,8 @@ def build_pool(files: list[tuple[str, RecordList]], metric: str, norm: Normalise
                     reason=v.rationale or r.explanation or "", score=score,
                     fingerprint=make_fingerprint(_known(r.evaluator), r.created_at),
                     source=source, agent=r.agent(), mark=r.mark, pass_mark=pass_mark,
-                    pass_op=pass_op, case=str(r.target_id) if named(r) else None)
+                    pass_op=pass_op, case=str(r.target_id) if named(r) else None,
+                    turns=r.metadata.get("turns") if r.mark.output_elsewhere else None)
     pool.answers = list(chosen.values())
     for target, value, name in pending:
         keys = pool.by_target.get(target, ())
