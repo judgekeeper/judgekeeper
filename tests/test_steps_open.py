@@ -6,6 +6,12 @@ no page opens and the output is as before."""
 from __future__ import annotations
 
 import json
+import os
+import subprocess
+import sys
+import threading
+import time
+from pathlib import Path
 from urllib.request import Request, urlopen
 
 import pytest
@@ -21,6 +27,7 @@ LABEL_STUDIO = ("Label in Label Studio instead? Import .judgekeeper/steps/label-
                 "label-config.xml, export the project as JSON and run "
                 "`judgekeeper steps EXPORT.json`.")
 LINK = "Open this link in your browser to mark steps:"
+STAYS = "The page stays open while this runs. To stop it: Ctrl-C."
 
 
 @pytest.fixture
@@ -296,3 +303,38 @@ def test_help_says_port_0_is_any_free_port(capsys, argv):
     assert main(argv) == 0
     out = " ".join(capsys.readouterr().out.split())
     assert "port on 127.0.0.1 for the page (default 8765, or 0 for any free port)" in out, out
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="--stop from a second process, POSIX timing")
+def test_wait_into_a_pipe_says_its_lines_before_the_page_closes(here):
+    """With --wait and output that is not a terminal, the lines after the link ("The page
+    stays open ...", Next) came only once the page closed, as the answers page no longer
+    does."""
+    import judgekeeper
+
+    env = {k: v for k, v in os.environ.items() if k not in ("CI", "GITHUB_ACTIONS")}
+    env.update(PYTHONPATH=str(Path(judgekeeper.__file__).parents[1]), BROWSER="true")
+    proc = subprocess.Popen([sys.executable, "-m", "judgekeeper", "steps", "runs.jsonl", "--wait",
+                             "--no-browser", "--port", "0"], cwd=here, env=env,
+                            stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+                            stderr=subprocess.STDOUT, text=True)
+    lines: list[str] = []
+    reader = threading.Thread(target=lambda: lines.extend(proc.stdout), daemon=True)
+    reader.start()
+    try:
+        deadline = time.monotonic() + 30
+        while time.monotonic() < deadline and not any(STAYS in x for x in lines):
+            time.sleep(0.1)
+        before_stop = list(lines)
+    finally:
+        subprocess.run([sys.executable, "-m", "judgekeeper", "steps", "--stop"], cwd=here,
+                       env=env, stdin=subprocess.DEVNULL, capture_output=True, timeout=60,
+                       check=False)
+        try:
+            proc.wait(timeout=60)
+        finally:
+            if proc.poll() is None:
+                proc.kill()
+    reader.join(timeout=10)
+    assert any(STAYS in x for x in before_stop), lines
+    assert any(x.startswith("Next: mark runs on the page") for x in before_stop), lines

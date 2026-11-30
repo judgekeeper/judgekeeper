@@ -954,6 +954,7 @@ def open_runs(file: Path, given: Path, reviewer: str | None, model: str | None,
     if opened.server is None:
         return steps.EXIT_OK if code is None else code
     stopped = False
+    textio.flush_stdout()  # the lines above now, also into a pipe: the page may stay for hours
     try:
         pages.serve(opened.server)
     except KeyboardInterrupt:
