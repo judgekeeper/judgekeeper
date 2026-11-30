@@ -2316,6 +2316,21 @@ def _newest(found: start.Found) -> str:
     return link(newest.path, textio.shown_in(newest.path, found.root))
 
 
+def _named_older(path) -> str | None:
+    """The results file a run named (`path`), as a line names it, when a file of its kind
+    beside it is newer: then it is not "your newest results". Else None."""
+    path = Path(path)
+    try:
+        if not path.is_file():
+            return None
+        now, mine = path.stat().st_mtime, path.resolve()
+        newer = any(o.is_file() and o.suffix.lower() == path.suffix.lower() and o.resolve() != mine
+                    and o.stat().st_mtime > now for o in mine.parent.iterdir())
+    except OSError:
+        return None
+    return textio.line_path(path) if newer else None
+
+
 def _newest_line(ws: Workspace, found: start.Found) -> str | None:
     """NEWEST when this run found other results files than the last one read (a newer one
     saved in the folder), or the same ones with 2 or more results files here, not given by
@@ -3079,6 +3094,7 @@ def _marking(talk: FrontTalk, ws: Workspace, found: start.Found, wait: bool, sav
     # A newer file the last check read, which the search never finds: its result stays,
     # unless the file is typed (then it is the one to read, and may go back to the marked judge)
     typed = Path(talk.path).is_file() or find.is_mlflow_folder(Path(talk.path))
+    named = _named_older(talk.path)  # not the newest results: said by its name (ADDED_IN)
     elsewhere = None if first or typed else _checked_file(ws, found)  # older results here
     closed: list[str] = []  # the marking page it closes: said by a plain run, not by `mark`
     # only a plain run (or check) goes back to the judge marked on: never --before
@@ -3158,14 +3174,14 @@ def _marking(talk: FrontTalk, ws: Workspace, found: start.Found, wait: bool, sav
             head.append(_regraded_line(talk, ws, found, grades))
         if noisy and added:
             added_at = len(head)
-            head.append(batches.added_line(added))
+            head.append(batches.added_line(added, named))
             if is_open(ws.dir):  # the page open shows the pool without the new batch
                 background.stop(ws.dir)
         elif not noisy:
             then = _waiting(talk, ws, found, head, bool(changed))
     elif added:
         added_at = len(head)
-        head.append(batches.added_line(added))
+        head.append(batches.added_line(added, named))
         if talk.labels is None and (n := _new_labels(ws, found)):  # later runs say no Find
             head.append(labels_mod.found_line(n, talk.command("--labels")))
         if is_open(ws.dir):  # the page open shows the pool without the new batch
@@ -3198,7 +3214,7 @@ def _marking(talk: FrontTalk, ws: Workspace, found: start.Found, wait: bool, sav
         if not unseen:
             del head[added_at]
         elif unseen != added:
-            head[added_at] = batches.added_line(unseen)
+            head[added_at] = batches.added_line(unseen, named)
     if unreadable := marks.unreadable_line(marks.read(ws.marks)):
         head.append(unreadable)
     if lost := start_label.lost_marks_line(ws):
