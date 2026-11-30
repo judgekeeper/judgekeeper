@@ -168,6 +168,8 @@ FEW_HERE = ("Your new results hold {p} of the answers you marked Pass and {f} yo
 WROTE_NEW = "Your eval wrote new answers, so there's nothing to compare."
 GRADE_MARKED = f"{WROTE_NEW} Grade the answers you marked instead:"  # before the steps
 GRADE_SAME = "Grade the answers you marked:"  # too few, and none of them asked again
+# The same on a plain run, whose grades can still be compared with the results before
+WROTE_NEW_HERE = "Your eval wrote new answers, and your marks are on the old ones."
 NEXT_NOT_MARKED = "Next: {regrade}. Or start over on your new answers with `{new}`."
 NEXT_SAME = "Next: nothing to do. Run `{command}` again after you change your LLM-as-a-judge."
 # A results file given: the next change makes new results, never this file again
@@ -2551,6 +2553,8 @@ def too_few_here(ws: Workspace, found) -> tuple[str, list[str], str] | None:
     state = State(ws=ws, path=".", data=data, marks=m, saved={})
     gone = [i for i in m if i not in matched]
     lines, step = _few_step(state, _asked_again(found, gone, ws) if gone else 0, found)
+    lines = [WROTE_NEW_HERE + line.removeprefix(WROTE_NEW) if line.startswith(WROTE_NEW)
+             else line for line in lines]  # the marks can't compare, the grades still can
     return (FEW_HERE.format(p=kinds.count("pass"), f=kinds.count("fail"), need=targets.ROUGH),
             lines, step)
 
