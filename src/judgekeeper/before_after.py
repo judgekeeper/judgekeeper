@@ -26,7 +26,7 @@ import json
 from dataclasses import dataclass
 from pathlib import Path
 
-from judgekeeper import no_grades, start
+from judgekeeper import find, no_grades, start
 from judgekeeper.records import RecordsError, calls_as_read
 from judgekeeper.start import StartError, Stop
 from judgekeeper.textio import loads, make_private, path_arg, plural, write_replacing
@@ -612,9 +612,9 @@ def file_found(talk, found: start.Found, name: str) -> start.Found:
     stop the run, as they do in these results."""
     from judgekeeper.check import no_such
 
-    path = Path(name)
+    path = Path(find.store_file(name))  # an MLflow address, as MLflow writes it, is its file
     if not path.exists():
-        raise StartError(no_such(name), "check the path, then run `{command}`.")
+        raise StartError(no_such(str(path)), "check the path, then run `{command}`.")
     o = talk.options
     try:
         other = start.find_judge(path, tool=o["tool"], metric=found.metric,

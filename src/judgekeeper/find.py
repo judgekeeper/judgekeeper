@@ -542,6 +542,36 @@ def store_facts(path: Path) -> tuple[datetime | None, int | None]:
         con.close()
 
 
+SQLITE_HEAD = b"SQLite format 3\x00"
+MLFLOW_TABLES = frozenset({"experiments", "runs"})  # what makes a SQLite file an MLflow store
+
+
+def is_mlflow_store(path: Path) -> bool:
+    """Whether the file `path`, under any name (a copy, `old.db`), is an MLflow SQLite store:
+    a SQLite file with MLflow's experiments and runs tables, read as store_facts reads one
+    (sqlite3 alone, read-only). mlflow.db is one by its name."""
+    try:
+        with path.open("rb") as f:
+            if f.read(len(SQLITE_HEAD)) != SQLITE_HEAD:
+                return False
+        con = sqlite3.connect(f"{path.resolve().as_uri()}?mode=ro&immutable=1", uri=True)
+    except (sqlite3.Error, OSError, RuntimeError, ValueError):
+        return False
+    try:
+        tables = {r[0] for r in con.execute("select name from sqlite_master where type='table'")}
+    except (sqlite3.Error, OSError, ValueError):
+        return False
+    finally:
+        con.close()
+    return MLFLOW_TABLES <= tables
+
+
+def store_file(given: str) -> str:
+    """The file an MLflow address names (`sqlite:///../old.db` is `../old.db`, as MLflow
+    reads it); anything else as given."""
+    return given.removeprefix("sqlite:///") if given.startswith("sqlite:///") else given
+
+
 def is_mlflow_folder(path: Path) -> bool:
     """Whether `path` is an MLflow folder store (`mlruns/`): it holds an experiment folder
     with meta.yaml. Its name is not enough: with an `mlflow.db` store, MLflow keeps logged
@@ -587,6 +617,8 @@ def classify_file(path: Path) -> str | None:
         return None if tool == PROMPTFOO_TABLE else tool
     if not suffix and DEEPEVAL_RUN.fullmatch(path.name) and sniff_json(_head(path)) == "deepeval":
         return "deepeval"  # DeepEval before 3.9.9: results/<date>_<time>
+    if suffix not in (*TABLE_SUFFIXES, ".json") and is_mlflow_store(path):
+        return "mlflow"  # a store under another name: a copy kept to compare with
     return None
 
 
