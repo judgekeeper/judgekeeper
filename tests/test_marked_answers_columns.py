@@ -78,7 +78,7 @@ def test_marked_answers_keep_the_results_own_ids_so_the_regraded_file_matches(
     them (it found no question in both, with a second Next line and exit 3). The check took on
     the new LLM-as-a-judge's grades, so that run is the new starting point."""
     from judgekeeper.before_after import NO_MATCH, RESTARTED
-    from tests.test_front import assert_one_next_at_the_end, before_comparison
+    from tests.test_front import assert_one_next_at_the_end
 
     with (here / "results.csv").open("w", encoding="utf-8", newline="") as f:
         w = csv.writer(f)
@@ -111,7 +111,7 @@ def test_marked_answers_keep_the_results_own_ids_so_the_regraded_file_matches(
     assert code == 0, out
     flat = " ".join(out.split())
     assert NO_MATCH not in flat and RESTARTED in flat, out
-    assert_one_next_at_the_end(before_comparison(out))  # the comparison comes last
+    assert_one_next_at_the_end(out)  # the comparison comes before it
 
 
 def test_a_grader_reading_input_runs_on_the_file_and_fix_reads_its_grades(here, capsys,

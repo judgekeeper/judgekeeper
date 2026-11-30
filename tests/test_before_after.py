@@ -160,17 +160,16 @@ def test_a_drop_since_the_last_results_says_it_made_it_worse_and_exits_1(here, c
     assert next_lines(out)[-1] == NEXT_WORSE
 
 
-def test_made_worse_says_the_usual_next_step_then_its_own(here, capsys):
-    """Two Next: lines, in this order: the usual step ends the usual output, then the
-    comparison ends with its own."""
+def test_made_worse_says_only_its_own_next_step(here, capsys):
+    """One Next: line, last: the comparison's own. The usual step is left out, so the usual
+    output ends without one."""
     path = _table(here, ALL_PASS)
     said(capsys, path)
     _table(here, MADE_WORSE)
     code, out = said(capsys, path)
     assert code == 1, out
-    usual = assert_one_next_at_the_end(before_comparison(out))
-    assert next_lines(out) == [usual, NEXT_WORSE]
-    assert usual != NEXT_WORSE
+    assert next_lines(before_comparison(out)) == [], out
+    assert next_lines(out) == [NEXT_WORSE]
     assert flat(out).endswith(NEXT_WORSE)
 
 
@@ -848,7 +847,7 @@ def test_another_judge_model_is_not_compared_with_the_last_one(here, capsys):
 
 @pytest.mark.parametrize("change", ["model", "pass mark"])
 def test_a_changed_setup_says_this_run_is_the_new_starting_point(here, capsys, change):
-    """Said where the comparison would be, with no Next of its own, once."""
+    """Said with no Next of its own, once, before the run's Next line."""
     flags = ["--no-browser", "--port", "0"]
     if change == "model":
         path = table_project(here, ALL_PASS, name="results.csv", model="judge-a")
@@ -862,7 +861,8 @@ def test_a_changed_setup_says_this_run_is_the_new_starting_point(here, capsys, c
     capsys.readouterr()
     code, out = said(capsys, path, *flags)
     main(["--stop"])
-    assert flat(out).endswith(RESTARTED), out
+    assert len(next_lines(out)) == 1 and flat(out).endswith(next_lines(out)[0]), out
+    assert flat(out).index(RESTARTED) < flat(out).index(next_lines(out)[0]), out  # before it
     assert code != 1
     code, out = said(capsys, path, *flags)
     main(["--stop"])
@@ -1011,9 +1011,9 @@ def test_results_with_ids_on_one_side_only_say_one_line_and_keep_the_runs_exit(
     assert code == 0, out  # the run's own: its Next: line is the last thing said
     assert NO_IDS_ONE_SIDE in flat(out), out
     assert NO_MATCH not in flat(out) and NO_MATCH_NEXT not in flat(out), out
-    assert len(next_lines(out)) == 1, out  # the run's own, then the one line, last
-    assert flat(out).endswith(NO_IDS_ONE_SIDE), out
-    assert_one_next_at_the_end(before_comparison(out))
+    assert len(next_lines(out)) == 1, out  # the one line, then the run's own Next, last
+    last = assert_one_next_at_the_end(out)
+    assert flat(out).endswith(flat(NO_IDS_ONE_SIDE + " " + last)), out
 
 
 def test_results_with_ids_on_one_side_only_still_stop_a_pipeline(tmp_path, monkeypatch, capsys):

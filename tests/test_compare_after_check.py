@@ -18,7 +18,7 @@ import pytest
 from judgekeeper import before_after
 from judgekeeper.cli import main
 from judgekeeper.start_label import StartSession, Workspace
-from tests.test_front import before_comparison, next_lines
+from tests.test_front import next_lines
 
 N = 40
 WORSE = "Your change made it worse."
@@ -120,7 +120,8 @@ def test_the_run_after_a_check_takes_on_a_new_judge_is_a_new_starting_point(
     assert before_after.RESTARTED in flat, out
     assert "On the" not in flat.replace("On the page", "") and WORSE not in flat, out
     assert "leans toward" not in flat, out
-    assert len(next_lines(before_comparison(out))) == 1, out
+    assert len(next_lines(out)) == 1, out  # the run's own, after the new starting point
+    assert flat.index(before_after.RESTARTED) < flat.index(next_lines(out)[0]), out
 
 
 @pytest.mark.parametrize("ids", [False, True], ids=["by-text", "by-id"])

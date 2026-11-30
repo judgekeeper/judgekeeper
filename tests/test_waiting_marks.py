@@ -651,12 +651,16 @@ def test_promptfoo_results_that_grade_too_few_marks_give_checks_own_steps(
         encoding="utf-8")
     out = flat(_jk(capsys, "check", "results-v2.json")[1])
     assert "Compared with before: can't tell yet" in out and "regrade.yaml" in out, out
-    steps = out[out.index("Grade the answers you marked"):]
+    steps = out[out.index("Grade the answers you marked"):out.index(" Next: follow the three")]
     code, said = _jk(capsys, "--no-browser", "--port", "0")
     closed(ws)
     text = flat(said)
     assert code == 0 and "so this result has not changed." in text, said
-    assert steps in text, said
+    # the steps, then the comparison, then the one Next, last (one Next in all)
+    changed = ("Your LLM-as-a-judge setup changed since the last results, so there is nothing "
+               "to compare yet. This run is the new starting point.")
+    assert text.endswith(f"{steps} {changed} Next: follow the three steps above."), said
+    assert text.count("Next:") == 1, said
 
 
 def test_once_check_grades_the_waiting_answers_their_marks_count_toward_the_check(

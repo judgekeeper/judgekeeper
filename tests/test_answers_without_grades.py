@@ -6,10 +6,15 @@ from __future__ import annotations
 
 import csv
 import json
+import os
+import subprocess
+import sys
 from collections import Counter
+from pathlib import Path
 
 import pytest
 
+import judgekeeper
 from judgekeeper import find, front, no_grades, reasons, start, start_label
 from judgekeeper.metrics import wilson
 from judgekeeper.redact import item_key
@@ -711,6 +716,28 @@ def test_none_or_every_answer_passed_ends_at_0_or_100(k, n):
     else:
         assert r["pass_rate_interval"][1] == 1 and words.endswith((" and 100%", " and 100.0%"))
     assert "0.01%" not in words and "99.99%" not in words
+
+
+@pytest.mark.parametrize("column", ["label", "human_label"])
+def test_labels_in_the_answers_file_stop_within_seconds(tmp_path, column):
+    """The same run in a process of its own, with a time limit: its notes about the labels
+    file were once said from the list a held Next paragraph was added to, so it never ended."""
+    with (tmp_path / "results.csv").open("w", newline="", encoding="utf-8") as f:
+        w = csv.writer(f)
+        w.writerow(["input", "output", column])
+        for i, r in enumerate(_rows(12)):
+            w.writerow([r["input"], r["output"], "fail" if i % 3 == 0 else "pass"])
+    env = {**os.environ, "CI": "true", "PYTHONPATH": os.pathsep.join(  # the guard stays first
+        [*filter(None, [os.environ.get("PYTHONPATH")]), str(Path(judgekeeper.__file__).parents[1])])}
+    try:
+        done = subprocess.run([sys.executable, "-m", "judgekeeper", "--labels", "results.csv",
+                               "--no-browser"], cwd=tmp_path, env=env, check=False,
+                              stdin=subprocess.DEVNULL, capture_output=True, text=True,
+                              encoding="utf-8", timeout=30)
+    except subprocess.TimeoutExpired:
+        pytest.fail("judgekeeper --labels results.csv did not end within 30 seconds")
+    assert done.returncode == 3, done.stdout + done.stderr
+    assert "format of its own" in flat(done.stdout), done.stdout
 
 
 @pytest.mark.parametrize("column", ["label", "human_label"])

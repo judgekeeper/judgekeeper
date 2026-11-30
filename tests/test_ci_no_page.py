@@ -161,7 +161,7 @@ def test_no_terminal_and_no_ci_still_starts_the_page(value, here, capsys, monkey
     assert code == 1, out
     assert OPENING in out
     assert "opens no marking page in CI" not in out
-    assert next_lines(out)[-1] == NEXT_WORSE and len(next_lines(out)) == 2
+    assert next_lines(out) == [NEXT_WORSE], out  # the comparison's Next alone
 
 
 # Other commands that would open a page --------------------------------------------------------

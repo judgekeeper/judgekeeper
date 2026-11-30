@@ -65,12 +65,12 @@ def _link(out: str) -> str:
 
 
 def _check(out: str, err: str = "") -> str:
-    """The checks every run's output passes; its Next: line. A comparison with the results
-    before comes after the usual output and its Next: line (before_after.lines)."""
+    """The checks every run's output passes; its one Next: line, which ends the output: a
+    comparison with the results before (before_after.lines) comes before it."""
     assert TAG.strip() not in out + err
     assert "token=" not in out + err
     assert out.startswith(f"judgekeeper {__version__}\n\n"), out
-    return assert_one_next_at_the_end(before_comparison(out))
+    return assert_one_next_at_the_end(out)
 
 
 CHANGED = "On the 36 questions in both results: fixed 0, broke 2, same 34."  # 20/16 -> 18/18
@@ -466,7 +466,8 @@ def test_after_a_new_eval_run_the_result_goes_on(here, capsys, pages):
     assert "How often your LLM-as-a-judge agrees with you:" in out
     assert ("This result is on 1 of 2 batches (36 answers). 36 newer answers need a few marks "
             "first.") in _flat(out)
-    assert _check(out) == NEXT_RESULT
+    assert _check(out) == ("Next: run `judgekeeper mark` to mark the 36 newer answers. The result "
+                           "counts them once they have a few marks.")  # never "nothing to do"
     assert _flat(out[len(before_comparison(out)):]).startswith(CHANGED)  # then the comparison
 
 
