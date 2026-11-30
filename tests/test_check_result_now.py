@@ -21,10 +21,11 @@ def here(tmp_path, monkeypatch):
     return tmp_path
 
 
-def _checked(root, capsys, size: int, marked: int, against: int, changed: int) -> str:
+def _checked(root, capsys, size: int, marked: int, against: int, changed: int,
+             *given: str) -> str:
     """`size` answers of each kind, the first `marked` in the queue marked, `against` of the
     ones the LLM-as-a-judge passed marked Fail; then a new judge that passes `changed` more of
-    the answers marked Fail, and `check`."""
+    the answers marked Fail, and `check` (with `given`, such as the results file)."""
     (root / "promptfooconfig.yaml").write_text("description: support bot\n", encoding="utf-8")
     _results(root, split(size, size))
     found = start.find_judge(root)
@@ -48,7 +49,7 @@ def _checked(root, capsys, size: int, marked: int, against: int, changed: int) -
             verdicts[i], changed = True, changed - 1
     _results(root, verdicts, model=HAIKU)
     capsys.readouterr()
-    code, out = run(capsys)
+    code, out = run(capsys, *given)
     assert code == 0, out
     return out
 
@@ -62,7 +63,8 @@ def test_a_result_that_changes_is_said_after_the_check(here, capsys):
     assert _level(here) == "not_gate"
     assert "Compared with before: no drop bigger than 20" in out, out
     assert "Your result is now: your LLM-as-a-judge needs work.\n" in out, out
-    assert assert_one_next_at_the_end(out).startswith("Next: nothing to do."), out
+    assert assert_one_next_at_the_end(out) == (  # needs work: fix, as the plain run says
+        "Next: to improve your LLM-as-a-judge's rule, run `judgekeeper fix`."), out
 
 
 def test_a_result_now_too_early_to_tell_asks_for_more_marks(here, capsys):
