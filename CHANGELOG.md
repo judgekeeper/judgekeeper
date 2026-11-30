@@ -44,6 +44,9 @@
 - With a Label Studio export where people labelled different answers, "Answers labelled by each person" and the check against each person count all of that person's answers, as the reference says, not only the answers two or more people labelled. How much the people agree is still on the answers they share.
 - `judgekeeper steps` with one picks file holding two agent-as-a-judges, then a picks file with only one of them, compares that one with its own numbers ("no number changed"). It was taken as a rename of the one that left, and showed a change that did not happen. A name is taken as a rename only when the last check did not have it.
 - After your answers were graded again, the result page and `report.html` say to run `judgekeeper check` to check the new grades on your marks, as the terminal does. They said to run `judgekeeper fix`.
+- `judgekeeper steps` run again with nothing changed after a rename says the same lines as the run before (`Since the last check (then "agent-v2")` and its numbers). It said nothing under the new name. `result.json` keeps the earlier name in `compared_with`.
+- A DeepEval conversation shown again on the answers page ("You saw this answer before") shows its turns under their roles, as the first time. It showed only the scenario over "(empty answer)".
+- A DeepEval conversation's answer on the result page, in `report.html` and in `fix`'s `marked-answers.csv` and `mistakes.md` is its turns, one `role: text` line each. It was empty.
 
 ## 1.5.0 (2026-11-28)
 
