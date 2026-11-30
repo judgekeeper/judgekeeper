@@ -21,7 +21,7 @@ from pathlib import Path
 
 import pytest
 
-from judgekeeper import find, front, judge_check, start, steps
+from judgekeeper import find, front, judge_check, start, steps, table
 from tests import test_reader_grader_details as grader_details
 from tests.conftest import FIXTURES
 from tests.start_projects import table_project
@@ -170,11 +170,11 @@ STEPS_SHOWN = 8  # the first run's steps the page shows
 def tool_answers(path: Path) -> dict:
     """What the tool reads in a table of answers with no grade (find.answers_only, then
     start.read_results_table's answers): {"ok": False} when it is not one or can't be read."""
-    if not find.answers_only(path):
-        return {"ok": False}
     try:
+        if not find.answers_only(path):
+            return {"ok": False}
         records = start.read_results_table(path, answers=True)
-    except start.StartError:
+    except (start.StartError, table.TableError):  # a line it refuses: said, with exit 2
         return {"ok": False}
     first = records.answers[0]
     return {"ok": True, "answers": len(records.answers),

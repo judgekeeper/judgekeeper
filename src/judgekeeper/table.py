@@ -234,6 +234,14 @@ def capped(rows: list, path: str | Path, say: bool = True) -> list:
     return rows[:MAX_ROWS]
 
 
+def _id_value(value) -> bool:
+    """Whether a JSON value can be an item's id: text, a number (read as written, 1.0 as
+    "1.0": pandas writes whole ids so when the column has a gap) or none (it is then
+    derived). true, false, a list or an object would be read as other text ("True")."""
+    return value is None or isinstance(value, str) or (
+        isinstance(value, int | float) and not isinstance(value, bool))
+
+
 def read_table(path: str | Path, say: bool = True, cap: bool = True) -> list[dict]:
     """Rows of a CSV, TSV or JSONL file as dicts, MAX_ROWS at most (`capped`: said once,
     unless `say` is False), or every row without `cap`. CSV values stay strings.
@@ -265,7 +273,10 @@ def read_table(path: str | Path, say: bool = True, cap: bool = True) -> list[dic
                 raise TableError(f"{path.name}: line {n} holds a character that isn't text (a "
                                  "lone surrogate such as \\ud800), so it can't be read.")
             too_wide(row, path, TableError)
-            rows.append(_known_names(row))
+            row = _known_names(row)
+            if not _id_value(row.get("id")):  # true, [1] or {...}: no id anyone wrote
+                raise TableError(f"{path.name}: line {n}: the id is not text or a number")
+            rows.append(row)
             if cap and len(rows) > MAX_ROWS:
                 break
         return capped(rows, path, say) if cap else rows

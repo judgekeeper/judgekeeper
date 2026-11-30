@@ -807,10 +807,14 @@
       var row;
       try { row = parseJSON(lines[k]); } catch (e) { TABLE_FAIL.message = 'Line ' + (k + 1) + " of this file isn't valid JSON."; return null; }
       if (!isObj(row)) { TABLE_FAIL.message = 'Line ' + (k + 1) + ' of this file is not a JSON object: each line must be one.'; return null; }
-      rows.push(knownNames(row));
+      var named = knownNames(row);
+      if (!idValue(named.id)) { TABLE_FAIL.message = 'Line ' + (k + 1) + ' of this file has an id that is not text or a number.'; return null; }
+      rows.push(named);
     }
     return rows;
   }
+  // table._id_value: an id is text, a number (1.0 and 1.5 too) or none; never true, false, a list or an object
+  function idValue(id) { return id === undefined || id === null || isStr(id) || typeof id === 'number'; }
 
   function readTable(rows, firstColumns, kindWord) {
     if (!rows.length) return { error: 'no-rows', message: 'This file has no rows.' };

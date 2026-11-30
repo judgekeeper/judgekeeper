@@ -1252,6 +1252,56 @@ def test_a_named_part_equal_to_the_answer_shows_unless_it_is_the_answer():
     assert shown([["question", "What is 38 - 15?"], ["answer", "23"]]) == "What is 38 - 15?"
 
 
+def test_a_conversations_turns_show_by_role_not_as_json():
+    """A DeepEval conversation reaches the page as its turns in JSON text, with no output of
+    its own (readers/deepeval): each turn shows under its role, and the answer is said to be
+    the conversation, never "(empty answer)"."""
+    turns = json.dumps([{"content": "I want a refund.", "order": 0, "role": "user"},
+                        {"content": "Sure, it is on its way.", "order": 1, "role": "assistant"}],
+                       separators=(",", ":"), sort_keys=True)
+
+    def shown(item):
+        return _run("""console.log(JSON.stringify({q: ids["q-text"].textContent,
+            a: ids["a-text"].textContent, label: ids["q-label"].hidden}));""",
+                    data=_data(1, items=[{"id": "a0", "label": None, "skipped": False, **item}]))
+
+    got = shown({"input": turns, "output": ""})
+    assert got["q"] == "userI want a refund.assistantSure, it is on its way.", got
+    assert got["a"] == "(the conversation above is the answer)" and got["label"] is True, got
+    # text that only looks like turns, or turns beside an answer of their own, show as written
+    assert shown({"input": turns, "output": "Yes."})["q"] == turns
+    plain = shown({"input": "[1, 2]", "output": ""})
+    assert plain["q"] == "[1, 2]" and plain["a"] == "(empty answer)", plain
+
+
+def test_the_moved_line_is_heard_once_and_stays_until_a_mark_is_saved():
+    """Opened from a tab whose mark the other page refused (?moved=1): the line was put in both
+    status regions, so a screen reader said it twice, and a Skip took it away though no mark
+    was saved."""
+    from judgekeeper import mark_page
+
+    got = _run("""
+      function now() { return [ids["status"].textContent, ids["done"].textContent]; }
+      var seen = [];
+      await new Promise(function (r) { setTimeout(r, 150); });  // past hear()'s 100 ms
+      seen.push(now());
+      key("s"); await settle(); later(500); await new Promise(function (r) { setTimeout(r, 150); });
+      seen.push(now()[0]);
+      key("z"); await settle(); later(500);
+      seen.push(now()[0]);
+      key("ArrowRight"); await settle(); later(500);
+      seen.push(now()[0]);
+      console.log(JSON.stringify({seen: seen, sent: sent.map(function (x) { return x.body; })}));""",
+               before="""window.location.search = "?token=t0k&moved=1";
+                         window.location.pathname = "/";
+                         window.history = {replaceState: function () {}};""")
+    moved = mark_page.MOVED
+    assert got["seen"][0] == [moved, ""], got  # heard once, in the status line
+    assert got["seen"][1] == moved and got["seen"][2] == moved, got  # a skip, an undo: no mark
+    assert got["seen"][3] != moved, got  # a mark saved
+    assert [bool(b.get("deferred")) for b in got["sent"]][:1] == [True], got
+
+
 # Clicks and keys while a mark is saving -------------------------------------------------------
 
 NOT_MARKED = ("Not marked: your last click or key came while a mark was saving. Showing now: "
