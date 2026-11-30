@@ -733,6 +733,10 @@ def run(path: str | None = None, reviewer: str | None = None, model: str | None 
         return steps_page.stop(Path(path if path is not None else "."))
     _say(f"judgekeeper {__version__}")  # first, errors too, as every run says it
     _say()
+    if page.get("new"):  # whatever the path: the Next drops it, and never runs into it again
+        from judgekeeper.steps_page import NEW_ANSWERS_ONLY
+
+        raise StepsError(NEW_ANSWERS_ONLY, "run `{command}`.", drop="--new")
     given = Path(path if path is not None else ".")
     if not given.exists():
         raise StepsError(no_such(str(given)))
@@ -748,10 +752,6 @@ def run(path: str | None = None, reviewer: str | None = None, model: str | None 
     if file.suffix.lower() == ".csv":
         raise StepsError(FLAT_EXPORT.format(name=file.name))
     shown = str(given)
-    if page.get("new"):
-        from judgekeeper.steps_page import NEW_ANSWERS_ONLY
-
-        raise StepsError(NEW_ANSWERS_ONLY, "run `{command}`.", drop="--new")
     if _is_export(file):
         if page.get("given") or page.get("wait"):  # flags for a page it never opens
             from judgekeeper.steps_page import NO_PAGE_ON_EXPORT

@@ -122,6 +122,20 @@ def test_new_is_for_answers_only(here, capsys, pages):
     assert not started
 
 
+def test_new_with_no_runs_file_never_suggests_new_again(tmp_path, monkeypatch, capsys):
+    """It said "There is no file named runs.jsonl here." and Next ran the same `--new` again,
+    which only ever gets "--new works for answers only"."""
+    monkeypatch.chdir(tmp_path)
+    code, out, err = _run(capsys, "steps", "runs.jsonl", "--new")
+    said = " ".join((out + err).split())
+    assert code == 2, said
+    assert ("--new works for answers only. To take back a step mark, use Undo on the page."
+            in said), said
+    nexts = [line for line in (out + err).splitlines() if line.startswith("Next:")]
+    assert len(nexts) == 1 and "--new" not in nexts[0], said
+    assert nexts[0].endswith("steps runs.jsonl`."), said
+
+
 def test_in_ci_no_page_opens_and_the_output_is_as_before(here, capsys, pages, monkeypatch):
     monkeypatch.setenv("CI", "true")
     started, _ = pages
