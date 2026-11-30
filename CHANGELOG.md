@@ -20,6 +20,15 @@
 - `--before` takes a copy of an MLflow store under any name, such as `old.db`, and its `sqlite:///...` address. Only a copy named `mlflow.db` was read, and the address was taken as a folder named "sqlite:".
 - On the answers page, a DeepEval conversation shows each turn under its role, and the answer says it is the conversation above. It showed the turns as JSON text over "(empty answer)".
 - On the answers page, the line that your last mark was not saved (a link that now opens the other page) stays until you mark an answer, not until you skip one, and a screen reader says it once, not twice.
+- A plain run on results with new answers, too few of them marked to re-check, no longer says "there's nothing to compare" before it compares the grades: it says "Your eval wrote new answers, and your marks are on the old ones."
+- `check`'s line on whether your LLM-as-a-judge moved says "you" when the marks are yours (made on the page or brought with `--labels`), as the table above it does: "now agrees with you more than before, on the 60 answers you marked." Marks from Label Studio keep "the people marking".
+- For a DeepEval run of conversations, "judgekeeper has read from your file" names each conversation's turns (or its scenario) and "the conversation itself", not a test case's input and actual_output.
+- `judgekeeper mark` with every answer marked, on an LLM-as-a-judge that needs work, says to run `judgekeeper fix`, as the result does, not to run your eval on more questions.
+- After a check found your new LLM-as-a-judge worse, the result page the marking page serves says to go back to the old one, as report.html does, not "Nothing more to do".
+- New answers in an older results file you named are said to be in that file, not in "your newest results".
+- New answers that come with other grades from the same LLM-as-a-judge wait until "the new grades are checked", and the Next line says to check the new grades, not "your changed LLM-as-a-judge".
+- The file given with `--labels` is never said to be a results file under other column names that "was not read". A newer results file under other column names is named on later runs too, not only on the first.
+- The reference says which files a `--before` run writes again, as a plain run does.
 - The reference says when `check` says whether your check moved, what a `--before` run keeps, and that a number or code in the answer that changed on every row is left out.
 - Damaged lines in `.judgekeeper/marks.jsonl` (a byte that is not UTF-8, a NUL, a line that is not JSON) are said by their line numbers, as in the steps marks file: "Lines 82, 83 and 84 of .judgekeeper/marks.jsonl are not marks judgekeeper can read; they are left out." With no LLM-as-a-judge grades, and on `judgekeeper fix`, they were left out without a word.
 - `judgekeeper steps` reads a step whose `tool_calls` is not a list as a step with no tool calls, and a Label Studio task whose `predictions` is not a list as one with no predictions, as it already did for `annotations`. Tool call arguments given as JSON text nested too deep are shown as written. Each stopped with "judgekeeper hit a problem it didn't expect".
