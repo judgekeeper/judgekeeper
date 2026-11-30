@@ -954,6 +954,7 @@ __TOP__
     var it = {id: again.id, input: again.input, output: again.output, label: null,
               skipped: false, again: again.slot, first: again.first};
     if (again.run) { it.run = again.run; }
+    if (Array.isArray(again.turns)) { it.turns = again.turns; }  // a conversation's, as at first
     items.splice(pos + 1, 0, it); total += 1;
   }
 
