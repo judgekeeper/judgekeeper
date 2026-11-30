@@ -410,7 +410,7 @@ __TOP__
   }
 
   function stepText(text, whole) {
-    if (!text) { return {text: WORDS.empty, empty: true}; }
+    if (!text || !text.trim()) { return {text: WORDS.empty, empty: true}; }  // spaces too
     if (whole || text.length <= CUT) { return {text: text, empty: false}; }
     var end = CUT, last = text.charCodeAt(end - 1);
     if (last >= 0xD800 && last <= 0xDBFF) { end -= 1; }  // never half a character
