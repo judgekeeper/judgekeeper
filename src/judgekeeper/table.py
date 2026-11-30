@@ -234,6 +234,13 @@ def capped(rows: list, path: str | Path, say: bool = True) -> list:
     return rows[:MAX_ROWS]
 
 
+def _id_value(value) -> bool:
+    """Whether a JSON value can be an item's id: text, a whole number (never true or false),
+    or none (it is then derived). 1.5, 1.0, true or [1] would be read as other text."""
+    return value is None or isinstance(value, str) or (
+        isinstance(value, int) and not isinstance(value, bool))
+
+
 def read_table(path: str | Path, say: bool = True, cap: bool = True) -> list[dict]:
     """Rows of a CSV, TSV or JSONL file as dicts, MAX_ROWS at most (`capped`: said once,
     unless `say` is False), or every row without `cap`. CSV values stay strings.
@@ -265,7 +272,10 @@ def read_table(path: str | Path, say: bool = True, cap: bool = True) -> list[dic
                 raise TableError(f"{path.name}: line {n} holds a character that isn't text (a "
                                  "lone surrogate such as \\ud800), so it can't be read.")
             too_wide(row, path, TableError)
-            rows.append(_known_names(row))
+            row = _known_names(row)
+            if not _id_value(row.get("id")):  # as a steps runs file takes them
+                raise TableError(f"{path.name}: line {n}: the id is not text or a whole number")
+            rows.append(row)
             if cap and len(rows) > MAX_ROWS:
                 break
         return capped(rows, path, say) if cap else rows

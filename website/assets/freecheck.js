@@ -807,9 +807,20 @@
       var row;
       try { row = parseJSON(lines[k]); } catch (e) { TABLE_FAIL.message = 'Line ' + (k + 1) + " of this file isn't valid JSON."; return null; }
       if (!isObj(row)) { TABLE_FAIL.message = 'Line ' + (k + 1) + ' of this file is not a JSON object: each line must be one.'; return null; }
-      rows.push(knownNames(row));
+      var named = knownNames(row);
+      if (!idValue(row, named, lines[k])) { TABLE_FAIL.message = 'Line ' + (k + 1) + ' of this file has an id that is not text or a whole number.'; return null; }
+      rows.push(named);
     }
     return rows;
+  }
+  // table._id_value: an id is text, a whole number written as one (never true, 1.5 or 1.0), or none
+  function idValue(row, named, line) {
+    var id = named.id;
+    if (id === undefined || id === null || isStr(id)) return true;
+    if (typeof id !== 'number' || !Number.isInteger(id)) return false;
+    var key = Object.keys(row).filter(function (c) { return columnName(c) === 'id' && row[c] === id; })[0];
+    var kind = key === undefined ? null : numberKind(row, key);
+    return kind === null ? !/"id"\s*:\s*-?\d+[.eE]/i.test(line) : kind === 'int';
   }
 
   function readTable(rows, firstColumns, kindWord) {
