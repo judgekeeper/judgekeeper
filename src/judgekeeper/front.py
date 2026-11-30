@@ -209,6 +209,7 @@ NEXT_FEW_ANSWERS = ("mark your {n} answers on the page. Your marks are kept for 
                     "eval to make more answers (that makes model calls), and run `{command}` "
                     "again.")
 NEXT_CHECK = "run `{command}` to re-check your changed LLM-as-a-judge on your marks."
+NEXT_CHECK_GRADES = "run `{command}` to check the new grades on your marks."  # graded again
 NEXT_COMPARE = "run `{command}` to compare the new grades with your marks."  # after REGRADED
 NEXT_RESULT = ("nothing to do. When you change your LLM-as-a-judge or update your eval tool, run "
                "`{command}`.")
@@ -2059,7 +2060,11 @@ def _other_names(found: start.Found, talk: FrontTalk) -> str | None:
     pool = [r for r in found.results if r.rel in found.used] or found.results[:1]
     read = max(pool, key=lambda r: r.date())
     said = []
+    given = (Path(talk.labels).resolve() if talk.labels and talk.labels != labels_mod.IN_RESULTS
+             else None)  # the --labels file: never results
     for name, columns, graded in find.other_names_beside(read.path, OTHERS):
+        if given is not None and (read.path.parent / name).resolve() == given:
+            continue
         rel = (Path(read.rel).parent / name).as_posix()
         command = f"`{talk.command_at(rel)}`"
         words = own_map.columns_said(columns)
@@ -2314,6 +2319,21 @@ def _newest(found: start.Found) -> str:
     never through a top folder (textio.shown_in)."""
     newest = found.results[0]
     return link(newest.path, textio.shown_in(newest.path, found.root))
+
+
+def _named_older(path) -> str | None:
+    """The results file a run named (`path`), as a line names it, when a file of its kind
+    beside it is newer: then it is not "your newest results". Else None."""
+    path = Path(path)
+    try:
+        if not path.is_file():
+            return None
+        now, mine = path.stat().st_mtime, path.resolve()
+        newer = any(o.is_file() and o.suffix.lower() == path.suffix.lower() and o.resolve() != mine
+                    and o.stat().st_mtime > now for o in mine.parent.iterdir())
+    except OSError:
+        return None
+    return textio.line_path(path) if newer else None
 
 
 def _newest_line(ws: Workspace, found: start.Found) -> str | None:
@@ -2603,6 +2623,20 @@ def _not_said(rows: list[tuple[str, str]], said: list[str]) -> list[tuple[str, s
     return [(what, where) for what, where in rows if not how.get(what, "").startswith(where)]
 
 
+def _deepeval_parts(answers) -> tuple[str, str]:
+    """Where a DeepEval run's question and answer are: a test case's input and actual_output;
+    a conversation's turns (its scenario when it has one, readers/deepeval.py) and the
+    conversation itself, as the answers page shows it."""
+    talks = [a for a in answers if a.mark.output_elsewhere]
+    turns = any(isinstance(a.input, str) and a.input.startswith("[") for a in talks)
+    question = ["each test case's input"] if len(talks) < len(answers) or not answers else []
+    answer = ["each test case's actual_output"] if question else []
+    if talks:
+        question += ["each conversation's turns" if turns else "each conversation's scenario"]
+        answer.append("the conversation itself")
+    return ", or ".join(question), ", or ".join(answer)
+
+
 def read_rows(found: start.Found, pass_if: str | None = None,
               mapped: settings.StartSettings | None = None) -> list[tuple[str, str]]:
     """What was read from the file, as (what, where) rows: the question, the answer, the
@@ -2618,8 +2652,8 @@ def read_rows(found: start.Found, pass_if: str | None = None,
         return [("question", asked), ("answer", "each test's output"),
                 ("grade", "your LLM-as-a-judge's Pass or Fail" + mark)]
     if found.tool == "deepeval":
-        return [("question", "each test case's input"),
-                ("answer", "each test case's actual_output"),
+        question, answer = _deepeval_parts(found.pool.answers)
+        return [("question", question), ("answer", answer),
                 ("grade", f"the {found.metric} score{mark}"),
                 ("reason", "your LLM-as-a-judge's reason")]
     if found.tool == "inspect":
@@ -3065,6 +3099,7 @@ def _marking(talk: FrontTalk, ws: Workspace, found: start.Found, wait: bool, sav
     # A newer file the last check read, which the search never finds: its result stays,
     # unless the file is typed (then it is the one to read, and may go back to the marked judge)
     typed = Path(talk.path).is_file() or find.is_mlflow_folder(Path(talk.path))
+    named = _named_older(talk.path)  # not the newest results: said by its name (ADDED_IN)
     elsewhere = None if first or typed else _checked_file(ws, found)  # older results here
     closed: list[str] = []  # the marking page it closes: said by a plain run, not by `mark`
     # only a plain run (or check) goes back to the judge marked on: never --before
@@ -3144,14 +3179,14 @@ def _marking(talk: FrontTalk, ws: Workspace, found: start.Found, wait: bool, sav
             head.append(_regraded_line(talk, ws, found, grades))
         if noisy and added:
             added_at = len(head)
-            head.append(batches.added_line(added))
+            head.append(batches.added_line(added, named))
             if is_open(ws.dir):  # the page open shows the pool without the new batch
                 background.stop(ws.dir)
         elif not noisy:
             then = _waiting(talk, ws, found, head, bool(changed))
     elif added:
         added_at = len(head)
-        head.append(batches.added_line(added))
+        head.append(batches.added_line(added, named))
         if talk.labels is None and (n := _new_labels(ws, found)):  # later runs say no Find
             head.append(labels_mod.found_line(n, talk.command("--labels")))
         if is_open(ws.dir):  # the page open shows the pool without the new batch
@@ -3176,6 +3211,8 @@ def _marking(talk: FrontTalk, ws: Workspace, found: start.Found, wait: bool, sav
         head.append(took)
     if not first and (nested := _below_here(talk, found)):  # never read with these: named
         head.append(nested)
+    if not first and (renamed := _other_names(found, talk)):  # as Find says it on a first run
+        head.append(renamed)
     with page.one_at_a_time(ws.dir, talk.say):  # two runs at once: one writes the marks
         _import_labels(talk, ws, found, first, saved)
     session = StartSession(ws)
@@ -3184,7 +3221,7 @@ def _marking(talk: FrontTalk, ws: Workspace, found: start.Found, wait: bool, sav
         if not unseen:
             del head[added_at]
         elif unseen != added:
-            head[added_at] = batches.added_line(unseen)
+            head[added_at] = batches.added_line(unseen, named)
     if unreadable := marks.unreadable_line(marks.read(ws.marks)):
         head.append(unreadable)
     if lost := start_label.lost_marks_line(ws):
@@ -3195,6 +3232,7 @@ def _marking(talk: FrontTalk, ws: Workspace, found: start.Found, wait: bool, sav
     every = bool(session.items) and all(i["label"] for i in session.items)
     if enough and not marking:
         return _result(talk, ws, found, wait, saved, head, check=bool(changed or grades),
+                       grades_only=bool(grades) and not changed,
                        elsewhere=bool(elsewhere) or before_marked, compare=bool(regraded),
                        worse_said=any(x.startswith(HELD_WORSE[:20]) for x in head), seen=seen)
     if not enough and ws.result_json.is_file():  # a mark taken back since: no result now
@@ -3225,7 +3263,19 @@ def _waiting(talk: FrontTalk, ws: Workspace, found: start.Found, head: list[str]
     was = check.open_worse(ws, found)
     head.append(batches.waiting_line(n, changed, worse=was is not None))
     return (check.worse_step(was["before"], was["after"], _check_command(talk), ws) if was
-            else _recheck_step(talk, ws))
+            else _recheck_step(talk, ws, grades_only=not changed))
+
+
+def _fix_next(talk: FrontTalk, ws: Workspace, session) -> str | None:
+    """With every answer marked: the result's own Next line when it needs work and `fix` can
+    run (report_page.next_step, as the plain run and the result page say it), else None."""
+    from judgekeeper import fix
+    from judgekeeper.report_page import next_step
+
+    r = start_label.compute(ws, session)
+    if r.get("check") is None or next_step(r) != "fix" or not fix.can_run(ws):
+        return None
+    return "Next: " + NEXT_FIX.format(command=_fix_command(talk))
 
 
 def _all_marked(talk: FrontTalk, ws: Workspace, counts: dict, saved: bool,
@@ -3421,7 +3471,8 @@ def _page(talk: FrontTalk, ws: Workspace, counts: dict, wait: bool, saved: bool,
         talk.say()
         talk.para("Next: " + then if then  # the new answers wait for a check
                   else _wait_step(ws) if waits is not None
-                  else _all_marked_lines(talk, ws, counts, saved)[1])  # they join later
+                  else _fix_next(talk, ws, session)  # what the result says: fix
+                  or _all_marked_lines(talk, ws, counts, saved)[1])  # they join later
         if opened is not None and opened.server is not None:
             page.serve(opened.server)
         return EXIT_OK
@@ -3649,9 +3700,10 @@ def _check_command(talk: FrontTalk) -> str:
     return " ".join((program("check"), *path))
 
 
-def _recheck_step(talk: FrontTalk, ws: Workspace) -> str:
+def _recheck_step(talk: FrontTalk, ws: Workspace, grades_only: bool = False) -> str:
     """The step that re-checks this run's LLM-as-a-judge (_compare_command). A pass mark the
-    eval or judgekeeper.toml sets is changed there: `check --pass-if` would refuse it."""
+    eval or judgekeeper.toml sets is changed there: `check --pass-if` would refuse it.
+    `grades_only`: the same LLM-as-a-judge graded again, so its grades are what changed."""
     rule = talk.options.get("pass_if")
     pm = ws.data().get("pass_mark") or {}
     if rule and pm and pm.get("source") != "pass_if":
@@ -3659,7 +3711,8 @@ def _recheck_step(talk: FrontTalk, ws: Workspace) -> str:
 
         return check.NEXT_MARK_ELSEWHERE.format(
             where=check.mark_set_in(pm, _check_command(talk)))
-    return NEXT_CHECK.format(command=_compare_command(talk, ws))
+    return (NEXT_CHECK_GRADES if grades_only else NEXT_CHECK).format(
+        command=_compare_command(talk, ws))
 
 
 def _compare_command(talk: FrontTalk, ws: Workspace) -> str:
@@ -3684,7 +3737,7 @@ def _fix_command(talk: FrontTalk) -> str:
 
 def _result(talk: FrontTalk, ws: Workspace, found: start.Found, wait: bool, saved: bool,
             head: list[str], check: bool = False, elsewhere: bool = False,
-            compare: bool = False, worse_said: bool = False,
+            compare: bool = False, worse_said: bool = False, grades_only: bool = False,
             seen: Workspace | None = None) -> int:
     """Step 2: the result from the marks, saved; whether the page is open. `check`: the
     judge changed since the marks, so the Next: line is `judgekeeper check`. `elsewhere`: the
@@ -3828,7 +3881,7 @@ def _result(talk: FrontTalk, ws: Workspace, found: start.Found, wait: bool, save
             talk.say(line)
         next_step = few[2]
     elif check:
-        next_step = _recheck_step(talk, ws)
+        next_step = _recheck_step(talk, ws, grades_only=grades_only)
     elif compare:
         next_step = NEXT_COMPARE.format(command=_compare_command(talk, ws))
     elif r.get("waiting") or only:  # only the judge's grades on them can count them

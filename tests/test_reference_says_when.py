@@ -16,6 +16,8 @@ REFERENCE = Path(__file__).parent.parent / "docs" / "reference.md"
     ("So a number or code that is part of the answer, such as a total or a booking reference, "
      "is left out too when it changed on every answer"),
     "A `--before` run also keeps the newest results in the project, as a plain run does",
+    ("like a plain run, it writes `start.json`, the pool files (`pool.jsonl`, "
+     "`pool-judge.jsonl`), `result.json`, `report.html` and a line in `history.jsonl` again"),
     "A run that stops at a question it can't ask keeps nothing, so it does not say so.",
 ])
 def test_the_reference_says_it(words):

@@ -647,8 +647,7 @@ def test_new_answers_with_changed_grades_wait_and_the_screen_says_so(here, capsy
     run(capsys, "--no-browser")
     regraded = [(not v) if i % 6 == 0 else v for i, v in enumerate(split(20, 16))]
     table_project(here, regraded + split(10, 10), model="judge-a")  # 20 new, grades changed
-    line = ("20 new answers came with changed grades, so they wait until your changed LLM-as-a-judge "
-            "is checked.")
+    line = "20 new answers came with changed grades, so they wait until the new grades are checked."
     for argv in (("mark", "--no-browser"), ("--no-browser",)):
         _, out, _ = run(capsys, *argv)
         assert line in flat(out), out

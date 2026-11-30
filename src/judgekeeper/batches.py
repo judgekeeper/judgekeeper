@@ -27,12 +27,16 @@ from judgekeeper.textio import loads, plural
 MIN_MARKS = 5  # marks a stratum as big as the first batch's needs before its batch counts
 MOST_MARKS = 15  # the most a stratum of a later batch needs, however big
 ADDED = "Your newest results have {n} you haven't seen. {they} added for marking."
+ADDED_IN = "{file} has {n} you haven't seen. {they} added for marking."  # a file named
 
 
-def added_line(n: int) -> str:
-    """The line said when a batch is added."""
-    return ADDED.format(n=plural(n, "answer", "answers"),
-                        they="It's" if n == 1 else "They're")
+def added_line(n: int, file: str | None = None) -> str:
+    """The line said when a batch is added; with `file`, the results file the run named
+    (maybe not the newest), by its name."""
+    they = "It's" if n == 1 else "They're"
+    if file:
+        return ADDED_IN.format(file=file, n=plural(n, "answer", "answers"), they=they)
+    return ADDED.format(n=plural(n, "answer", "answers"), they=they)
 
 
 def waiting_line(n: int, changed: bool = False, worse: bool = False) -> str:
@@ -43,7 +47,8 @@ def waiting_line(n: int, changed: bool = False, worse: bool = False) -> str:
     what = "your changed LLM-as-a-judge" if changed else "changed grades"
     they = "it waits" if n == 1 else "they wait"
     then = ("you go back to your old LLM-as-a-judge or check a changed one" if worse
-            else "your changed LLM-as-a-judge is checked")
+            else "your changed LLM-as-a-judge is checked" if changed
+            else "the new grades are checked")  # the same judge, graded again
     return f"{plural(n, 'new answer', 'new answers')} came with {what}, so {they} until {then}."
 
 

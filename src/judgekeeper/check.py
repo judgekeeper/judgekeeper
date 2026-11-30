@@ -135,6 +135,14 @@ MOVED = {
     "not_sure": ("Too early to tell whether your LLM-as-a-judge moved. These {n} labels can't "
                  "rule out a drop of up to {d} points."),
 }
+# The same when the marks are yours (the page, --labels), as the table says ("Agreed with you")
+MOVED_YOURS = MOVED | {
+    "worse": ("Your LLM-as-a-judge moved: on the {n} answers you marked, it agrees with you "
+              "less than before."),
+    "no_drop": ("Your LLM-as-a-judge did not get worse on the {n} answers you marked. If your "
+                "scores changed, look at the answers of your agent or chatbot first."),
+    "better": "Your LLM-as-a-judge now agrees with you more than before, on the {n} answers you marked.",
+}
 NONE_IN = ("None of your {n} is in your new results. judgekeeper matches a marked answer "
            "only when the question and the answer text are the same, word for word.")
 NEXT_GIVEN = ("Next: run `{command} " + "<new results file>" + "`, or run `{command}` in your "
@@ -168,6 +176,8 @@ FEW_HERE = ("Your new results hold {p} of the answers you marked Pass and {f} yo
 WROTE_NEW = "Your eval wrote new answers, so there's nothing to compare."
 GRADE_MARKED = f"{WROTE_NEW} Grade the answers you marked instead:"  # before the steps
 GRADE_SAME = "Grade the answers you marked:"  # too few, and none of them asked again
+# The same on a plain run, whose grades can still be compared with the results before
+WROTE_NEW_HERE = "Your eval wrote new answers, and your marks are on the old ones."
 NEXT_NOT_MARKED = "Next: {regrade}. Or start over on your new answers with `{new}`."
 NEXT_SAME = "Next: nothing to do. Run `{command}` again after you change your LLM-as-a-judge."
 # A results file given: the next change makes new results, never this file again
@@ -1084,10 +1094,11 @@ def _identity_moved(state: State, found) -> bool:
     return was != now
 
 
-def moved_line(g: dict, drop: int | None) -> str | None:
+def moved_line(g: dict, drop: int | None, yours: bool = False) -> str | None:
     """"Did your check move": its one line from the groups' verdicts (outcome), or None when
     fewer than ROUGH answers of either kind were compared. A group whose paired range is all
-    above 0, with none worse or not sure, says it rose instead of "did not get worse"."""
+    above 0, with none worse or not sure, says it rose instead of "did not get worse".
+    `yours`: the marks are the person's own (_yours), so it says "you" (MOVED_YOURS)."""
     if min(g[key]["n"] for key, _, _ in SIDES) < targets.ROUGH:
         return None
     kind = outcome(g)
@@ -1097,7 +1108,15 @@ def moved_line(g: dict, drop: int | None) -> str | None:
         return None
     if drop is None:  # none of the marks' sizes could see a drop: the widest range end
         drop = max(_worst(g[key]["low"]) for key, _, _ in SIDES)
-    return MOVED[kind].format(n=sum(g[key]["n"] for key, _, _ in SIDES), d=drop)
+    return (MOVED_YOURS if yours else MOVED)[kind].format(
+        n=sum(g[key]["n"] for key, _, _ in SIDES), d=drop)
+
+
+def _yours(ws: Workspace) -> bool:
+    """Whether every mark that counts was made on the page or brought with --labels: none of
+    them came from a Label Studio export, whose marks are other people's."""
+    m = marks.read(ws.marks)
+    return all(m.last[i]["by"] != marks.BY_LABEL_STUDIO for i in m.counted())
 
 
 def result_line(g: dict) -> str | None:
@@ -2238,7 +2257,7 @@ def full(path: str, said: Said, pass_if: str | None = None) -> int:
     worse = [k for k in ("failed", "passed") if g[k]["verdict"] == "worse"]
     unsure = [k for k in ("failed", "passed") if g[k]["verdict"] == "not_sure"]
     if changed or _identity_moved(state, found):
-        moved = moved_line(g, drop)
+        moved = moved_line(g, drop, yours=_yours(state.ws))
         if moved:
             said.para(moved)
             said.say()
@@ -2551,6 +2570,8 @@ def too_few_here(ws: Workspace, found) -> tuple[str, list[str], str] | None:
     state = State(ws=ws, path=".", data=data, marks=m, saved={})
     gone = [i for i in m if i not in matched]
     lines, step = _few_step(state, _asked_again(found, gone, ws) if gone else 0, found)
+    lines = [WROTE_NEW_HERE + line.removeprefix(WROTE_NEW) if line.startswith(WROTE_NEW)
+             else line for line in lines]  # the marks can't compare, the grades still can
     return (FEW_HERE.format(p=kinds.count("pass"), f=kinds.count("fail"), need=targets.ROUGH),
             lines, step)
 
@@ -2720,6 +2741,26 @@ def last_check(ws: Workspace) -> dict | None:
         pool = rates.get("pool") if isinstance(rates.get("pool"), dict) else None
         lines += [x.strip() for x in estimate_lines(rates, every_marked(ws), pool)[1:]]
     return {"judge": ", ".join(names) or None, "lines": lines}
+
+
+def page_worse(ws: Workspace) -> str | None:
+    """For the result page the marking page serves, which reads no results: the next step
+    after the last check (worse_step, as report.html says it) when that check found the new
+    judge worse, the marks still test the old one and none was made since. None otherwise."""
+    checks = _history(ws)
+    saved = judge_setup.read(ws)
+    if not checks or saved is None or last_check(ws) is None:
+        return None
+    last = checks[-1]
+    if judge_setup.hash_of(last.get("before") or {}) != saved["setup_hash"] \
+            or not isinstance(last.get("after"), dict):
+        return None
+    read = marks.read(ws.marks)
+    time = str(last.get("time") or "")
+    if any(str(x.get("at") or "") > time for x in read.last.values()):
+        return None
+    return worse_step(last["before"], last["after"], start.kept_check(".", ws.root), ws,
+                      kept=True)
 
 
 def open_worse(ws: Workspace, found, held: bool = False) -> dict | None:

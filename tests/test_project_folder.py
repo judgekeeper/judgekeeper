@@ -606,8 +606,7 @@ def test_a_table_judge_whose_grades_changed_is_re_checked(here, capsys, no_calls
     assert "Your LLM-as-a-judge is the same" not in out
     assert ("Your answers were graded again in results.csv, and 7 of your marked answers got a "
             "different grade. The numbers below still use the grades from before.") in flat(out)
-    assert _next(out) == ("Next: run `judgekeeper check` to re-check your changed LLM-as-a-judge on "
-                          "your marks.")
+    assert _next(out) == "Next: run `judgekeeper check` to check the new grades on your marks."
     _, out, _ = run(capsys, "check")
     assert "Your LLM-as-a-judge's grades changed on 7 of your marked answers." in flat(out)
     assert "Agreed with you:" in out

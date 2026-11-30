@@ -994,8 +994,8 @@ def test_a_new_batchs_disagreements_get_boxes_the_same_way(here, served):
 
 # Getting back to the boxes later --------------------------------------------------------------
 
-NEXT_ALL_MARKED = ("Next: run your eval on more questions, then run `judgekeeper mark`. New answers "
-                   "are added to the ones you marked.")
+# every answer marked on a judge that needs work: the result's own step, as `judgekeeper` says
+NEXT_FIX = "Next: to improve your LLM-as-a-judge's rule, run `judgekeeper fix`."
 SAY_WHY = "Where you and your LLM-as-a-judge disagree, say why. `fix` uses your reasons."
 
 
@@ -1035,7 +1035,7 @@ def test_mark_with_every_answer_marked_opens_the_result_page_with_the_boxes(
     assert f"You have marked all {N} answers." in out
     flat = " ".join(out.split())
     assert f"Your result page is open in your browser. {SAY_WHY}" in flat
-    assert assert_one_next_at_the_end(out) == NEXT_ALL_MARKED
+    assert assert_one_next_at_the_end(out) == NEXT_FIX
     assert len(no_browser) == 1
     url = no_browser[0]
     assert re.fullmatch(r"http://127\.0\.0\.1:\d+/result\?token=[\w-]+", url), url
@@ -1061,7 +1061,7 @@ def test_mark_all_marked_prints_the_result_link_without_browser(
     assert SAY_WHY in " ".join(out.split())
     assert no_browser == []
     assert 'data-reason="wrong_fact"' in _box(_get(url), passes[0])
-    assert assert_one_next_at_the_end(out) == NEXT_ALL_MARKED
+    assert assert_one_next_at_the_end(out) == NEXT_FIX
 
 
 def test_mark_opens_the_result_page_again_while_the_page_is_open(here, capsys, pages,

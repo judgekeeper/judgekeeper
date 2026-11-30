@@ -1712,7 +1712,11 @@ def live_result(ws: Workspace, session: StartSession, flags: dict | None = None,
         fixing = _fixing(ws, r)
     except OSError:
         fixing = None
-    return result_html(_scrubbed(_now(ws, r)), back, fixing=fixing)
+    from judgekeeper import check
+
+    worse = check.page_worse(ws)  # as report.html says it after a "Worse"
+    return result_html(_scrubbed(_now(ws, r)), back, fixing=fixing, worse=worse,
+                       last=_last_check(ws, worse))
 
 
 OWN_FILES = ("table", "mapped")  # results in the person's own format: no metric name
