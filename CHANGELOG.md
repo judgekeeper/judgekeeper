@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.5.1 (2026-11-30)
 
 - With a Label Studio prediction or a check in code, the lines that say "your check" no longer break early, and the "Old check" and "New check" heads of `check`'s table line up with their numbers.
 - `check` names the side that got better in its first line ("..., and it agrees with you more on the answers you passed."), or says "Compared with before: better." when both did. It said only "no drop bigger than 20 percentage points" while its table said Better.

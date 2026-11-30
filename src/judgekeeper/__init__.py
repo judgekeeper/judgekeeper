@@ -1,6 +1,6 @@
 """Check agents and chatbots with human judgment. See how often a check agrees with human labels."""
 
-__version__ = "1.5.0"
+__version__ = "1.5.1"
 
 __all__ = ["record"]
 
