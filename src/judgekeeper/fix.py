@@ -38,7 +38,13 @@ from judgekeeper.judgments import read_run
 from judgekeeper.links import link, said
 from judgekeeper.records import RecordsError
 from judgekeeper.redact import one_line, scrub
-from judgekeeper.start_label import Workspace, every_marked, next_marks, shown_folder
+from judgekeeper.start_label import (
+    Workspace,
+    conversation_text,
+    every_marked,
+    next_marks,
+    shown_folder,
+)
 from judgekeeper.table import guard_cell
 from judgekeeper.textio import (
     ANYWHERE,
@@ -315,7 +321,8 @@ class Marks:
         same = why["rule_hash"] == rule_hash(self.data.get("rule"))
         return {"id": i, "judge": self.judge[i], "final": self.person[i],
                 "earlier": i in self.earlier,
-                "input": display(raw.get("input")), "output": display(raw.get("output")),
+                "input": display(raw.get("input")),
+                "output": conversation_text(raw) or display(raw.get("output")),
                 "score": self.scores.get(i), "reason": self.reasons.get(i, ""),
                 "why": self.notes.get(i, ""), "reasons": taps,
                 "words": {k: self.own[k]["text"] for k in taps if k in self.own},
@@ -834,7 +841,7 @@ def report_section(ws: Workspace, m: Marks | None = None) -> dict | None:
     buttons. Never a hidden mark. None when there is none. A split.json that can't be used
     can't say which marks are kept aside: no mistake and `split_unknown`. `m`: the marks,
     when the caller has them (Marks(ws))."""
-    from judgekeeper.start_label import answer_or_id
+    from judgekeeper.start_label import shown_answer
 
     try:
         m = m if m is not None else Marks(ws)
@@ -856,7 +863,7 @@ def report_section(ws: Workspace, m: Marks | None = None) -> dict | None:
     return {"mistakes": [{"id": r["id"], "judge": r["judge"], "final": r["final"],
                           "question": _question(m, r), "fields": _fields(m, r),
                           "answer": reasons.canonical(
-                              answer_or_id(m.rows.get(r["id"], {}), r["id"])),
+                              shown_answer(m.rows.get(r["id"], {}), r["id"])),
                           "reason": r["reason"], "why": why(r)}
                          for r in wrong],
             "parts": m.parts, "left_out": reasons.parts_left_out(m.data),
@@ -1517,7 +1524,7 @@ def write_answers(ws: Workspace, m: Marks) -> int:
     table = m.data.get("tool") == "table"
     rows = list(dict.fromkeys(((r := m.rows.get(i, {})).get("case"),
                                question_text(r.get("input"), r.get("output")),
-                               answer_text(r.get("output")))
+                               _answer_cell(r))
                               for i in m.person))
     own = _id_column(ws) if table else None
     if own is None or not all(isinstance(case, str) and case for case, _, _ in rows):
@@ -1614,7 +1621,7 @@ def _rewrite_lacking(talk: Talk, ws: Workspace, m: Marks, ids: list[str]) -> Non
         held = set()
     rows = (m.rows.get(i, {}) for i in ids)
     if all((_csv_cell(m, question_text(r.get("input"), r.get("output"))),
-            _csv_cell(m, answer_text(r.get("output"))))
+            _csv_cell(m, _answer_cell(r)))
            in held for r in rows):
         return
     write_answers(ws, m)
@@ -1654,6 +1661,13 @@ def answer_text(value) -> str:
     from judgekeeper.start_label import display
 
     return scrub(display(value))
+
+
+def _answer_cell(row: dict) -> str:
+    """An answer as marked-answers.csv holds it: a conversation's turns as "role: text" lines
+    (start_label.conversation_text), so grading the file again has them; else answer_text."""
+    said = conversation_text(row)
+    return scrub(said) if said is not None else answer_text(row.get("output"))
 
 
 def mlflow_store(ws: Workspace, here: bool = True) -> str | None:

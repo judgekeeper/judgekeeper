@@ -557,6 +557,35 @@ def display(value) -> str:
     return chat if chat is not None else json.dumps(value, ensure_ascii=False, indent=2)
 
 
+def conversation_text(raw: dict) -> str | None:
+    """A DeepEval conversation's turns as text, one "role: text" line each, as the result page,
+    report.html and fix's files show its answer; None for any other answer. As the marking
+    page reads one (mark_page's turns()): no answer text of its own, and its turns beside a
+    scenario (`turns`) or as JSON text in its question. Its scenario stays the question."""
+    if display(raw.get("output")).strip():
+        return None
+    said = raw.get("turns")
+    if not isinstance(said, list):
+        value = raw.get("input")
+        if not (isinstance(value, str) and value.startswith("[")):
+            return None
+        try:
+            said = json.loads(value)
+        except ValueError:
+            return None
+    if not (isinstance(said, list) and said and all(
+            isinstance(t, dict) and isinstance(t.get("role"), str)
+            and isinstance(t.get("content"), str) for t in said)):
+        return None
+    return "\n".join(f"{t['role']}: {t['content']}" for t in said)
+
+
+def shown_answer(raw: dict, item_id: str) -> str:
+    """The answer as the result page and the files show it: a conversation's turns
+    (conversation_text), else as the marking page shows it (answer_or_id)."""
+    return conversation_text(raw) or answer_or_id(raw, item_id)
+
+
 def answer_or_id(raw: dict, item_id: str) -> str:
     """The answer as the pages show it; for an answer with no question, no answer text and no
     steps (a records line with only an id), its id, so each card tells itself apart."""
