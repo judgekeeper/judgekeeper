@@ -169,7 +169,7 @@ def _refused(link: Path, hard: bool = False, base: Path | None = None) -> MarksE
 def unsaved_line(path: Path) -> str | None:
     """What --stop says when marks can't be written to `path` (a link there, as append
     refuses it): "Marks can't be saved: ..."; None when they can, or it is not there."""
-    if not Path(path).is_file():
+    if not (Path(path).is_file() or Path(path).is_symlink()):  # a link to nothing is one too
         return None
     try:
         refuse_links_in(Path(path).parent)

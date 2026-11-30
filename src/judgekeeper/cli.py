@@ -691,7 +691,8 @@ def _main(argv: list[str] | None) -> int:
     try:
         keep_programs_out_of_project(args.path or ".")
         try:
-            refuse_linked_folder(args.path or ".")
+            if not getattr(args, "stop", False):  # --stop writes nothing: it closes the page
+                refuse_linked_folder(args.path or ".")
         except StartError:  # before any command: the version line it would have said first
             _say(f"judgekeeper {__version__}")
             _say("")

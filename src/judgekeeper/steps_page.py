@@ -184,6 +184,7 @@ class StepsSession:
                 "at": utc_now(), "seconds": round(float(seconds), 3), "by": "page"}
         if self.link in (marks.PRINTED, marks.BROWSER_ENV):  # a program may have clicked
             line[steps.LINK_FIELD] = self.link
+        marks._refuse_links(self.out)  # a MarksError the page says, as the answers page does
         make_folder(self.ws)
         textio.make_private(self.out.parent)
         if not self.out.is_file() or self.out.stat().st_size == 0:
@@ -873,7 +874,7 @@ def stop(given: Path) -> int:
 def _saved(path: Path) -> str:
     """What --stop says of the marks in `path`: saved, or why the page could not save them
     (marks.unsaved_line); nothing with no marks file."""
-    if not path.is_file():
+    if not (path.is_file() or path.is_symlink()):
         return ""
     unsaved = marks.unsaved_line(path)
     return f" {unsaved}" if unsaved else " Your marks are saved."
