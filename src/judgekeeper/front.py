@@ -2603,6 +2603,20 @@ def _not_said(rows: list[tuple[str, str]], said: list[str]) -> list[tuple[str, s
     return [(what, where) for what, where in rows if not how.get(what, "").startswith(where)]
 
 
+def _deepeval_parts(answers) -> tuple[str, str]:
+    """Where a DeepEval run's question and answer are: a test case's input and actual_output;
+    a conversation's turns (its scenario when it has one, readers/deepeval.py) and the
+    conversation itself, as the answers page shows it."""
+    talks = [a for a in answers if a.mark.output_elsewhere]
+    turns = any(isinstance(a.input, str) and a.input.startswith("[") for a in talks)
+    question = ["each test case's input"] if len(talks) < len(answers) or not answers else []
+    answer = ["each test case's actual_output"] if question else []
+    if talks:
+        question += ["each conversation's turns" if turns else "each conversation's scenario"]
+        answer.append("the conversation itself")
+    return ", or ".join(question), ", or ".join(answer)
+
+
 def read_rows(found: start.Found, pass_if: str | None = None,
               mapped: settings.StartSettings | None = None) -> list[tuple[str, str]]:
     """What was read from the file, as (what, where) rows: the question, the answer, the
@@ -2618,8 +2632,8 @@ def read_rows(found: start.Found, pass_if: str | None = None,
         return [("question", asked), ("answer", "each test's output"),
                 ("grade", "your LLM-as-a-judge's Pass or Fail" + mark)]
     if found.tool == "deepeval":
-        return [("question", "each test case's input"),
-                ("answer", "each test case's actual_output"),
+        question, answer = _deepeval_parts(found.pool.answers)
+        return [("question", question), ("answer", answer),
                 ("grade", f"the {found.metric} score{mark}"),
                 ("reason", "your LLM-as-a-judge's reason")]
     if found.tool == "inspect":
