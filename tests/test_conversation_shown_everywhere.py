@@ -22,15 +22,22 @@ TURNS = [{"role": "user", "content": "I want a refund."},
 
 
 def _marked(tmp_path, capsys) -> Workspace:
+    """Every answer marked, 5 the LLM-as-a-judge passed and 5 it failed the other way: always
+    20 Pass and 20 Fail marks, so a result (and report.html) is there whatever the queue's
+    seeded order."""
     run(capsys, "--no-browser", "--port", "0")
     ws = Workspace(tmp_path)
     session = StartSession(ws)
     groups = {q["id"]: q["group"] for q in ws.data()["queue"]}
-    for n, item in enumerate(session.items):
-        other = {"pass": "fail", "fail": "pass"}[groups[item["id"]]]
-        session.update({"id": item["id"], "label": other if n % 4 == 0 else groups[item["id"]],
-                        "seconds": 6})
-    run(capsys)
+    flipped = {g: 0 for g in ("pass", "fail")}
+    for item in session.items:
+        group = groups[item["id"]]
+        other = {"pass": "fail", "fail": "pass"}[group]
+        flip = flipped[group] < 5
+        flipped[group] += flip
+        session.update({"id": item["id"], "label": other if flip else group, "seconds": 6})
+    code, out, _ = run(capsys)
+    assert code == 0 and "Full report: .judgekeeper/report.html" in out, out
     return ws
 
 
