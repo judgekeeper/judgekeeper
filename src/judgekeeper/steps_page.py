@@ -836,6 +836,8 @@ def stop(given: Path) -> int:
     from judgekeeper.label import is_open, read_lock
 
     ws = Workspace(project_of(given))
+    if not is_open(ws.dir) and given.is_dir() and is_open(Workspace(given).dir):
+        ws = Workspace(given)  # runs in a folder inside a project: their page opened here
     own = (ws.start.is_file() or ws.labels.is_file()  # marking started in this project
            or (ws.dir / steps.FOLDER / MARKS_FILE).is_file())
     below = [] if own or is_open(ws.dir) or not given.is_dir() else open_below(given)
