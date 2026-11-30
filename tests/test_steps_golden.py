@@ -38,6 +38,13 @@ WORDS = [
 ]
 
 
+# 1.5.1: with picks left out (none for a run, or one that is not a step of it), the Next line
+# says to fix them in the picks file, not to change the agent-as-a-judge.
+NEXT_1_5_1 = {"reviewer_file_left_out": (
+    "Next: some runs have no pick from your agent-as-a-judge, or a pick that is not a step of "
+    "the run: fix them in g.jsonl and run `PROGRAM steps export.json --reviewer g.jsonl`.")}
+
+
 def to_places(data, places: int = 9):
     """`data` with each float rounded: kappa's range comes from random draws, and on Windows
     the last digits of those draws differ. The printed lines stay exact."""
@@ -174,6 +181,8 @@ def test_an_export_reads_line_for_line_as_in_1_4(tmp_path, monkeypatch, capsys, 
     golden = json.loads(GOLDEN.read_text(encoding="utf-8"))[name]
     for stream in ("out", "err"):
         golden[stream] = [in_new_words(line) for line in golden[stream]]
+    if name in NEXT_1_5_1:
+        golden["out"][-1] = NEXT_1_5_1[name]
     now = said(tmp_path, capsys, name)
     assert (now["code"], now["out"], now["err"]) == (golden["code"], golden["out"], golden["err"])
     assert to_places(now["result"]) == to_places(golden["result"])

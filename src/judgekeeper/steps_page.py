@@ -60,6 +60,7 @@ RESULT_TITLE = "Your result"
 CHANGE = "Change a mark"
 PICKS = "picks.jsonl"  # the picks file the result page's command names
 NO_PICKS = "Add your agent-as-a-judge's picks to see how often it agrees with you: `{command}`"
+FIX_THEN_RELOAD = "Fix what the line above says, then reload this page."  # it reads them again
 JUDGE = "Agent-as-a-judge"
 ALL_FINE = "All fine"
 BOTH = "Both"
@@ -410,7 +411,7 @@ __TOP__
   }
 
   function stepText(text, whole) {
-    if (!text) { return {text: WORDS.empty, empty: true}; }
+    if (!text || !text.trim()) { return {text: WORDS.empty, empty: true}; }  // spaces too
     if (whole || text.length <= CUT) { return {text: text, empty: false}; }
     var end = CUT, last = text.charCodeAt(end - 1);
     if (last >= 0xD800 && last <= 0xDBFF) { end -= 1; }  // never half a character
@@ -698,7 +699,7 @@ def result_page(session: StepsSession, back: str) -> str:
         picks = _picks(session)
         lines = number_lines(session)
     except steps.StepsError as err:  # a file gone or broken since the page opened
-        picks, lines = None, [str(err)]
+        picks, lines = None, [str(err), FIX_THEN_RELOAD]
     else:
         if picks is None:
             lines = [*lines, NO_PICKS.format(command=session.picks_command)]
@@ -835,6 +836,8 @@ def stop(given: Path) -> int:
     from judgekeeper.label import is_open, read_lock
 
     ws = Workspace(project_of(given))
+    if not is_open(ws.dir) and given.is_dir() and is_open(Workspace(given).dir):
+        ws = Workspace(given)  # runs in a folder inside a project: their page opened here
     own = (ws.start.is_file() or ws.labels.is_file()  # marking started in this project
            or (ws.dir / steps.FOLDER / MARKS_FILE).is_file())
     below = [] if own or is_open(ws.dir) or not given.is_dir() else open_below(given)
@@ -895,6 +898,7 @@ def open_runs(file: Path, given: Path, reviewer: str | None, model: str | None,
         COULD_NOT,
         IN_BROWSER,
         NEXT_ANY_PORT,
+        PORT_KEPT,
         PORT_TAKEN,
         RESULT_OPEN,
     )
@@ -918,6 +922,13 @@ def open_runs(file: Path, given: Path, reviewer: str | None, model: str | None,
     except KeyboardInterrupt:  # before its link was printed: no page is left running
         pages.close(ws, opened)
         raise
+    port, kept_note = flags["port"], None
+    asked = options.get("port")
+    if opened is not None and opened.kept and asked not in (None, 0, pages.DEFAULT_PORT) and (
+            asked != opened.port):  # as the answers page says it: its commands use that page
+        kept_note = PORT_KEPT.format(port=opened.port, asked=asked)
+        port = opened.port
+        again = start.page_flags(port, no_browser)
     if not how:
         if opened is not None and opened.server is None:
             background.stop(ws.dir)
@@ -934,7 +945,7 @@ def open_runs(file: Path, given: Path, reviewer: str | None, model: str | None,
     if opened.kept and not no_browser:  # no new tab for a page open already
         _say(IN_BROWSER if done else f"{IN_BROWSER} {CLICK}")
         if how == pages.KEPT:
-            _say(CLOSED_IT.format(command=command(*start.page_flags(flags["port"], True))))
+            _say(CLOSED_IT.format(command=command(*start.page_flags(port, True))))
     elif done:  # opened at the result: its link says so when printed
         if how == pages.BROWSER:
             _say(RESULT_OPEN)
@@ -942,6 +953,9 @@ def open_runs(file: Path, given: Path, reviewer: str | None, model: str | None,
         _say(OPEN if how == pages.BROWSER else CLICK)
     if opened.server is not None:
         _say(STAYS)
+    if kept_note:
+        _say()
+        _say(kept_note)
     marked = steps.marks_path(given).is_file()
     _say()
     if (no_browser or done) and marked and opened.server is None:  # the numbers, also for a
@@ -954,6 +968,7 @@ def open_runs(file: Path, given: Path, reviewer: str | None, model: str | None,
     if opened.server is None:
         return steps.EXIT_OK if code is None else code
     stopped = False
+    textio.flush_stdout()  # the lines above now, also into a pipe: the page may stay for hours
     try:
         pages.serve(opened.server)
     except KeyboardInterrupt:

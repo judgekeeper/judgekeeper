@@ -103,3 +103,28 @@ def test_a_project_with_marks_of_its_own_never_closes_one_below(here, capsys):
     _, out = _out(capsys, "steps", "--stop")
     assert "No marking page is open." in out and is_open(here / "a" / ".judgekeeper"), out
     main(["steps", "a", "--stop"])
+
+
+def test_stop_in_a_runs_folder_inside_a_project_closes_its_page(here, capsys, monkeypatch):
+    """Runs in a folder inside a project with marks: `steps runs.jsonl` opens its page there,
+    and `steps --stop` from that folder looked in the project above, said "No marking page is
+    open." and left the page running."""
+    import csv
+
+    for name, head, word in (("results.csv", "verdict", 3), ("labels.csv", "label", 2)):
+        with (here / name).open("w", newline="", encoding="utf-8") as f:
+            w = csv.writer(f)
+            w.writerow(["input", "output", head])
+            w.writerows([f"Question {i}?", f"Answer {i}.", "pass" if i % word else "fail"]
+                        for i in range(40))
+    monkeypatch.setenv("CI", "true")
+    assert _out(capsys, "results.csv", "--labels", "labels.csv", "--yes")[0] == 0
+    monkeypatch.delenv("CI")
+    assert (here / ".judgekeeper" / "start.json").is_file()
+    _runs(here / "runs")
+    monkeypatch.chdir(here / "runs")
+    code, out = _out(capsys, "steps", "runs.jsonl", "--port", "0", "--no-browser")
+    assert code == 0 and is_open(here / "runs" / ".judgekeeper"), out
+    code, out = _out(capsys, "steps", "--stop")
+    assert code == 0 and "Closed the marking page." in out, out
+    assert not is_open(here / "runs" / ".judgekeeper")

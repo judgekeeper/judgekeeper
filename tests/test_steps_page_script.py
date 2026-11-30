@@ -398,6 +398,16 @@ def test_two_hundred_steps_render_and_an_empty_one_says_so():
     assert got["n"] == 200 and "(empty step)" in got["empty"]
 
 
+def test_a_step_of_only_spaces_says_it_is_empty():
+    """A step whose text is only spaces or line ends showed as a blank row."""
+    data = _data(n=1, k=3)
+    data["runs"][0]["steps"][1]["text"] = "   \n\t "
+    got = _run("""
+      console.log(JSON.stringify({empty: stepButtons()[1].textContent,
+        kept: stepButtons()[0].textContent}));""", data=data)
+    assert "(empty step)" in got["empty"] and "Step 1 of run 0" in got["kept"]
+
+
 def test_a_marked_run_shown_again_shows_its_mark():
     got = _run("""console.log(JSON.stringify({pick: picked(), next: ids["next"].disabled}));""",
                data=_data(n=2, marks={0: 3}, start=0))

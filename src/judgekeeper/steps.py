@@ -24,6 +24,7 @@ import hmac
 import json
 import math
 import random
+import re
 import secrets
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -73,10 +74,14 @@ NEXT_ADD_RUNS = ("every run is marked, so add runs to {runs}: at least {kinds} (
                  "needs {need} runs of its kind). Then mark them on the page: `{command}`.")
 NEXT_FIX_PICKS = ("some runs have no pick from your agent-as-a-judge, or a pick that is not a "
                   "step of the run: fix them in {picks} and run `{command}`.")
+NEXT_FIX_PREDICTIONS = ("some runs have no pick from your agent-as-a-judge, or a pick that is "
+                        "not a step of the run: fix its predictions in Label Studio, export "
+                        "again and run `{command}`.")
 
 # What changed since the last check (result.json's `before`)
 SINCE = "Since the last check{then}, on the same {marks}:"
 SINCE_CHANCE = "  A change smaller than the ranges above could be chance."
+SINCE_SAME = "Since the last check{then}, on the same {marks}, no number changed."
 MARKS_CHANGED = ("{what} changed since the last check, so these numbers are not compared with "
                  "it.")
 LINK_SAID = "link-said.json"  # the link notes the terminal said (start_label.link_news)
@@ -151,9 +156,18 @@ def _call_line(name, arguments) -> str:
     return f"Tool call: {_text(name)}({'' if arguments is None else _text(arguments)})"
 
 
+def _not_shown(kind) -> str:
+    """The line for a block judgekeeper does not show (an image, a document): its kind when
+    that is a short plain word, never what it holds."""
+    if isinstance(kind, str) and re.fullmatch(r"[a-z][a-z0-9_]{0,29}", kind):
+        return f"({kind} not shown)"
+    return "(a block not shown)"
+
+
 def _block_lines(block) -> list[str]:
     """The readable lines of one content block (Anthropic style): text, a tool call, a tool
-    result. Any other kind of block, and any other key, is left out."""
+    result. Any other kind of block is named by its kind (_not_shown); any other key is left
+    out."""
     if isinstance(block, str):
         return [block] if block else []
     if not isinstance(block, dict):
@@ -168,7 +182,7 @@ def _block_lines(block) -> list[str]:
         text = ("\n".join(x for b in content for x in _block_lines(b))
                 if isinstance(content, list) else _text(content))
         return [f"Tool result: {text}"]
-    return []
+    return [_not_shown(kind)]
 
 
 def step_text(step: dict) -> str:
@@ -733,6 +747,10 @@ def run(path: str | None = None, reviewer: str | None = None, model: str | None 
         return steps_page.stop(Path(path if path is not None else "."))
     _say(f"judgekeeper {__version__}")  # first, errors too, as every run says it
     _say()
+    if page.get("new"):  # whatever the path: the Next drops it, and never runs into it again
+        from judgekeeper.steps_page import NEW_ANSWERS_ONLY
+
+        raise StepsError(NEW_ANSWERS_ONLY, "run `{command}`.", drop="--new")
     given = Path(path if path is not None else ".")
     if not given.exists():
         raise StepsError(no_such(str(given)))
@@ -748,10 +766,6 @@ def run(path: str | None = None, reviewer: str | None = None, model: str | None 
     if file.suffix.lower() == ".csv":
         raise StepsError(FLAT_EXPORT.format(name=file.name))
     shown = str(given)
-    if page.get("new"):
-        from judgekeeper.steps_page import NEW_ANSWERS_ONLY
-
-        raise StepsError(NEW_ANSWERS_ONLY, "run `{command}`.", drop="--new")
     if _is_export(file):
         if page.get("given") or page.get("wait"):  # flags for a page it never opens
             from judgekeeper.steps_page import NO_PAGE_ON_EXPORT
@@ -979,14 +993,18 @@ def _report(export: Export, guesses: dict, given: dict, names: frozenset, shown:
     source = ({"marks": f"{SHOWN}/{MARKS_FILE}", "runs": runs_name,
                "reviewer_file": Path(reviewer).name if reviewer else None} if marks
               else _given(Path(export.name), reviewer))
-    before = _before(_read_result(out), people["marks_hash"], reviewers)
+    old = _read_result(out)
+    before = _before(old, people["marks_hash"], reviewers)
+    last = _last_check(old, reviewer)
     _write_result(out, people, reviewers, source, before)
     if not stats["labelled"]:
         say("")
         say("You have not marked a run yet." if marks
             else f"No first wrong step is labelled in {name} yet.")
         say("")
-        say("Next: " + (NEXT_MARK if marks else NEXT_NO_LABELS).format(command=command))
+        export = command if marks or Path(name).name != TASKS_FILE else program(
+            "steps EXPORT.json")  # the file judgekeeper wrote holds no label: its export does
+        say("Next: " + (NEXT_MARK if marks else NEXT_NO_LABELS).format(command=export))
         return EXIT_NEEDS_YOU
     if not reviewers:
         say("")
@@ -1013,7 +1031,7 @@ def _report(export: Export, guesses: dict, given: dict, names: frozenset, shown:
             n = left["not_in_export"]
             say(f"  Left out: {n} pick is for a run that is not in {name}." if n == 1
                 else f"  Left out: {n} picks are for runs that are not in {name}.")
-        then = _then(entry, before, names, reviewers, out)
+        then = _then(entry, before, names, reviewers, out, last)
         if then is not None and then["marks_hash"] == people["marks_hash"]:
             for line in _since_lines(entry, then, marks):
                 say(line)
@@ -1023,20 +1041,35 @@ def _report(export: Export, guesses: dict, given: dict, names: frozenset, shown:
     say("")
     say(f"Saved in {shown_steps(out)}/{RESULT_FILE}.")
     say("")
-    more = _more(reviewers, stats, command, runs_name, reviewer) if marks else NEXT_MORE.format(
-        command=command)
+    fix = _fix_picks(reviewers, reviewer, command)
+    if marks:
+        more = _more(reviewers, stats, command, runs_name, reviewer)
+    else:  # an export: label the runs left first, then fix the picks
+        more = NEXT_MORE.format(command=command) if (
+            stats["labelled"] < stats["tasks"] or fix is None) else fix
     if not any(has_number(r) for r in reviewers):
         say("Next: " + more)
         return EXIT_NEEDS_YOU
     if any(r["run_level"]["too_few"] or r["step_level"]["too_few"] for r in reviewers):
         say("Next: " + more)
-    else:
-        say("Next: " + NEXT_AGAIN.format(command=_command(shown, None, *again)))
+    else:  # every number given: picks left out are fixed in the picks, before a change
+        say("Next: " + (fix or NEXT_AGAIN.format(command=_command(shown, None, *again))))
     return EXIT_OK
 
 
 def _given(file: Path, reviewer: str | None) -> dict:
     return {"export": file.name, "reviewer_file": Path(reviewer).name if reviewer else None}
+
+
+def _fix_picks(reviewers: list, reviewer: str | None, command: str) -> str | None:
+    """The Next line (after "Next: ") that fixes the picks left out (none for a run, or one
+    that is not a step of it): in the picks file, or the export's predictions; None when none
+    was left out."""
+    if not any(r["left_out"]["no_guess"] or r["left_out"]["unusable"] for r in reviewers):
+        return None
+    if reviewer is not None:
+        return NEXT_FIX_PICKS.format(picks=path_word(reviewer), command=command)
+    return NEXT_FIX_PREDICTIONS.format(command=command)
 
 
 def _more(reviewers: list, stats: dict, command: str, runs_name: str,
@@ -1046,9 +1079,8 @@ def _more(reviewers: list, stats: dict, command: str, runs_name: str,
     runs of the kinds that are short (how many: the same rule as "15 are needed")."""
     if stats["labelled"] < stats["tasks"]:
         return NEXT_MARK_MORE.format(command=command)
-    if reviewer is not None and any(r["left_out"]["no_guess"] or r["left_out"]["unusable"]
-                                    for r in reviewers):
-        return NEXT_FIX_PICKS.format(picks=path_word(reviewer), command=command)
+    if reviewer is not None and (fix := _fix_picks(reviewers, reviewer, command)):
+        return fix
     need = targets.ROUGH
     wrong = max(max(need - r["run_level"]["n_wrong"], need - r["step_level"]["n"])
                 for r in reviewers)
@@ -1173,21 +1205,32 @@ def _before(old: dict | None, marks_hash: str, reviewers: list) -> dict | None:
             "reviewers": list(merged.values())}
 
 
+def _last_check(old: dict | None, reviewer: str | None) -> frozenset:
+    """Who the last check had numbers for (_whose), the names a rename can come from; none
+    when its picks came from elsewhere (a Label Studio export's own, then a picks file, or
+    the other way round): another source is no rename."""
+    if old is None or not isinstance(old.get("reviewers"), list):
+        return frozenset()
+    source = old.get("source") if isinstance(old.get("source"), dict) else {}
+    if (source.get("reviewer_file") is None) != (reviewer is None):
+        return frozenset()
+    return frozenset(_whose(r) for r in old["reviewers"] if isinstance(r, dict))
+
+
 def _then(entry: dict, before: dict | None, names: frozenset, reviewers: list,
-          folder: Path) -> dict | None:
+          folder: Path, last: frozenset = frozenset()) -> dict | None:
     """The earlier numbers `entry` is compared with: its own name's (_whose: a hidden name by
-    its hash). Else, when the picks hold a name no more (a rename), the newest of those, as
-    long as one agent-as-a-judge now has no numbers of its own; else none."""
+    its hash). Else, when one name the last check had (`last`, _last_check) is in the picks
+    no more (a rename), that one's, as long as one agent-as-a-judge now has no numbers of its
+    own; else none."""
     entries = _entries(before)
     if _whose(entry) in entries:
         return entries[_whose(entry)]
     named = {_hidden_sha(name, folder) or name for name in names}
-    gone = [e for who, e in entries.items() if who not in named]
-    if not gone or sum(_whose(r) not in entries for r in reviewers) != 1:
+    gone = [e for who, e in entries.items() if who not in named and who in last]
+    if len(gone) != 1 or sum(_whose(r) not in entries for r in reviewers) != 1:
         return None
-    newest = max(str(e.get("made_at") or "") for e in gone)
-    gone = [e for e in gone if str(e.get("made_at") or "") == newest]
-    return gone[0] if len(gone) == 1 else None
+    return gone[0]
 
 
 def _rate(w) -> str | None:
@@ -1214,17 +1257,24 @@ def _since_lines(entry: dict, then: dict, marks: bool) -> list[str]:
             ("Kappa", _kappa(then["run_level"]), _kappa(entry["run_level"])),
             ("The same first wrong step", _rate(then["step_level"].get("same")),
              _rate(entry["step_level"]["same"]))]
+    moved = any(old is not None and new is not None and old != new for _, old, new in rows)
     rows = [(what, old or "too few", new or "too few") for what, old, new in rows
             if old is not None or new is not None]
     if not rows:
         return []
+    was, now = then.get("runs_compared"), entry.get("runs_compared")
+    if isinstance(was, int) and isinstance(now, int) and was != now:  # other runs, same marks
+        rows.insert(0, ("Runs compared", str(was), str(now)))
     name = then.get("name")
     named = "" if _whose(then) == _whose(entry) else (
         " (then with no model name)" if name == DEFAULT_REVIEWER or not isinstance(name, str)
         else f' (then "{scrub(name)}")')  # as kept in result.json; a key hidden either way
-    lines = [SINCE.format(then=named, marks="marks" if marks else "labels")]
+    what = {"then": named, "marks": "marks" if marks else "labels"}
+    if all(old == new for _, old, new in rows):
+        return [SINCE_SAME.format(**what)]
+    lines = [SINCE.format(**what)]
     lines += [f"  {what}: {old} -> {new}." for what, old, new in rows]
-    if any(old != new for _, old, new in rows):
+    if moved:  # a number both times, and another: "too few" on a side is no range
         lines.append(SINCE_CHANCE)
     return lines
 
