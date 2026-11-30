@@ -2065,8 +2065,9 @@ def _other_names(found: start.Found, talk: FrontTalk) -> str | None:
     said = []
     given = (Path(talk.labels).resolve() if talk.labels and talk.labels != labels_mod.IN_RESULTS
              else None)  # the --labels file: never results
+    once = set(marks.read(Workspace(found.root).marks).labels_files)  # one given on a run before
     for name, columns, graded in find.other_names_beside(read.path, OTHERS):
-        if given is not None and (read.path.parent / name).resolve() == given:
+        if (given is not None and (read.path.parent / name).resolve() == given) or name in once:
             continue
         rel = (Path(read.rel).parent / name).as_posix()
         command = f"`{talk.command_at(rel)}`"
