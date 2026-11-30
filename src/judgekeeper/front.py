@@ -283,8 +283,8 @@ class FrontTalk(start.Talk):
         self.find_said = False  # "Step 1 of 4: Read" was said in this run
         # while a comparison is to be said (hold_next): the run's Next paragraph, what comes
         # after it and the blank lines before it, held until it is known whether the
-        # comparison has a Next of its own
-        self.held: list[str] | None = None
+        # comparison has a Next of its own; never `held` (Find's Excel notes)
+        self.next_hold: list[str] | None = None
         self.held_next = False  # a Next: line is among them
         self.path_said = False  # path_lines were said in this run
         self.switched: str | None = None  # _switched_line, said once
@@ -430,12 +430,12 @@ class FrontTalk(start.Talk):
         return ("--labels", start.path_word(self.labels))
 
     def say(self, text: str = "") -> None:
-        if self.held is not None and not self.quiet:
+        if self.next_hold is not None and not self.quiet:
             if self.held_next or not text or text.startswith("Next:"):
-                self.held.append(text)
+                self.next_hold.append(text)
                 self.held_next = self.held_next or text.startswith("Next:")
                 return
-            blanks, self.held = self.held, []  # a line before any Next: the blanks go first
+            blanks, self.next_hold = self.next_hold, []  # a line before any Next: blanks first
             for line in blanks:
                 super().say(line)
         if text:  # Find says something: under its step label
@@ -444,12 +444,12 @@ class FrontTalk(start.Talk):
 
     def hold_next(self) -> None:
         """From here, the run's Next paragraph is held (release)."""
-        self.held, self.held_next = [], False
+        self.next_hold, self.held_next = [], False
 
     def release(self, own_next: bool = False, first: list[list[str]] = ()) -> None:
         """Say what was held: without its Next paragraph when what is said after it has a Next
         of its own (`own_next`), after the paragraphs `first`."""
-        held, self.held, self.held_next = self.held or [], None, False
+        held, self.next_hold, self.held_next = self.next_hold or [], None, False
         if own_next and any(line.startswith("Next:") for line in held):
             at = next(i for i, line in enumerate(held) if line.startswith("Next:"))
             end = next((i for i in range(at, len(held)) if not held[i]), len(held))
@@ -462,8 +462,8 @@ class FrontTalk(start.Talk):
             self.say(line)
 
     def _input(self, prompt: str) -> str:
-        if self.held is not None and not self.held_next:  # never a question under held lines
-            blanks, self.held = self.held, []
+        if self.next_hold is not None and not self.held_next:  # never a question under them
+            blanks, self.next_hold = self.next_hold, []
             for line in blanks:
                 start.Talk.say(self, line)
         return super()._input(prompt)
@@ -630,7 +630,7 @@ def _run(talk: FrontTalk, path: Path, wait: bool, marking: bool) -> int:
             return code
         said = _say_change(talk, ws, seen, gate=gate)
     finally:
-        if talk.held is not None:  # stopped before the comparison: what was held is said
+        if talk.next_hold is not None:  # stopped before the comparison: what was held is said
             talk.release()
     if gate and code in (0, EXIT_QUESTION):
         return said or 0
