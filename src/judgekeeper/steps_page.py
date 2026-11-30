@@ -60,6 +60,7 @@ RESULT_TITLE = "Your result"
 CHANGE = "Change a mark"
 PICKS = "picks.jsonl"  # the picks file the result page's command names
 NO_PICKS = "Add your agent-as-a-judge's picks to see how often it agrees with you: `{command}`"
+FIX_THEN_RELOAD = "Fix what the line above says, then reload this page."  # it reads them again
 JUDGE = "Agent-as-a-judge"
 ALL_FINE = "All fine"
 BOTH = "Both"
@@ -698,7 +699,7 @@ def result_page(session: StepsSession, back: str) -> str:
         picks = _picks(session)
         lines = number_lines(session)
     except steps.StepsError as err:  # a file gone or broken since the page opened
-        picks, lines = None, [str(err)]
+        picks, lines = None, [str(err), FIX_THEN_RELOAD]
     else:
         if picks is None:
             lines = [*lines, NO_PICKS.format(command=session.picks_command)]
