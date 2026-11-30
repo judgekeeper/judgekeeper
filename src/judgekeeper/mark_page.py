@@ -1002,9 +1002,9 @@ __TOP__
       if (res.status === 409 && res.body.stale) {  // marked in another tab since this page loaded
         queued = []; say(WORDS.otherTab); refresh(WORDS.otherTab, false); return; }
       if (!res.ok) { queued = []; render(); say("Not saved: " + res.body.error); return; }
-      moved = false;
+      if (change.label) { moved = false; }  // a mark saved: a skip or an undo is none
       counts = res.body.summary.counts; status = res.body.summary.status;
-      setText("status", "");
+      setText("status", moved ? WORDS.moved : "");
       var stale = res.body.summary.before != null && res.body.summary.before !== version;
       if (res.body.summary.version != null) { version = res.body.summary.version; }
       if (stale) { refresh(heard, res.body.summary.popup); return; }
@@ -1251,7 +1251,7 @@ __TOP__
 
   var left = items.some(function (it) { return !it.label && !it.skipped; });
   if (left) { open(pos); } else { finish(true); }
-  if (moved) { say(""); hear(WORDS.moved); }  // under the welcome box until it closes
+  if (moved) { say(""); }  // the status line says it, once; under the welcome box until it closes
   if (left && data.intro === true) {  // nothing left to mark: no box over "You have marked all"
     $("intro").hidden = false; $("app").setAttribute("inert", "");
     box.focus();

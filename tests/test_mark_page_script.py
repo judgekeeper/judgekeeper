@@ -1274,6 +1274,34 @@ def test_a_conversations_turns_show_by_role_not_as_json():
     assert plain["q"] == "[1, 2]" and plain["a"] == "(empty answer)", plain
 
 
+def test_the_moved_line_is_heard_once_and_stays_until_a_mark_is_saved():
+    """Opened from a tab whose mark the other page refused (?moved=1): the line was put in both
+    status regions, so a screen reader said it twice, and a Skip took it away though no mark
+    was saved."""
+    from judgekeeper import mark_page
+
+    got = _run("""
+      function now() { return [ids["status"].textContent, ids["done"].textContent]; }
+      var seen = [];
+      await new Promise(function (r) { setTimeout(r, 150); });  // past hear()'s 100 ms
+      seen.push(now());
+      key("s"); await settle(); later(500); await new Promise(function (r) { setTimeout(r, 150); });
+      seen.push(now()[0]);
+      key("z"); await settle(); later(500);
+      seen.push(now()[0]);
+      key("ArrowRight"); await settle(); later(500);
+      seen.push(now()[0]);
+      console.log(JSON.stringify({seen: seen, sent: sent.map(function (x) { return x.body; })}));""",
+               before="""window.location.search = "?token=t0k&moved=1";
+                         window.location.pathname = "/";
+                         window.history = {replaceState: function () {}};""")
+    moved = mark_page.MOVED
+    assert got["seen"][0] == [moved, ""], got  # heard once, in the status line
+    assert got["seen"][1] == moved and got["seen"][2] == moved, got  # a skip, an undo: no mark
+    assert got["seen"][3] != moved, got  # a mark saved
+    assert [bool(b.get("deferred")) for b in got["sent"]][:1] == [True], got
+
+
 # Clicks and keys while a mark is saving -------------------------------------------------------
 
 NOT_MARKED = ("Not marked: your last click or key came while a mark was saving. Showing now: "
