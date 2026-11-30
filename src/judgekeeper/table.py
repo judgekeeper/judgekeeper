@@ -235,10 +235,11 @@ def capped(rows: list, path: str | Path, say: bool = True) -> list:
 
 
 def _id_value(value) -> bool:
-    """Whether a JSON value can be an item's id: text, a whole number (never true or false),
-    or none (it is then derived). 1.5, 1.0, true or [1] would be read as other text."""
+    """Whether a JSON value can be an item's id: text, a number (read as written, 1.0 as
+    "1.0": pandas writes whole ids so when the column has a gap) or none (it is then
+    derived). true, false, a list or an object would be read as other text ("True")."""
     return value is None or isinstance(value, str) or (
-        isinstance(value, int) and not isinstance(value, bool))
+        isinstance(value, int | float) and not isinstance(value, bool))
 
 
 def read_table(path: str | Path, say: bool = True, cap: bool = True) -> list[dict]:
@@ -273,8 +274,8 @@ def read_table(path: str | Path, say: bool = True, cap: bool = True) -> list[dic
                                  "lone surrogate such as \\ud800), so it can't be read.")
             too_wide(row, path, TableError)
             row = _known_names(row)
-            if not _id_value(row.get("id")):  # as a steps runs file takes them
-                raise TableError(f"{path.name}: line {n}: the id is not text or a whole number")
+            if not _id_value(row.get("id")):  # true, [1] or {...}: no id anyone wrote
+                raise TableError(f"{path.name}: line {n}: the id is not text or a number")
             rows.append(row)
             if cap and len(rows) > MAX_ROWS:
                 break

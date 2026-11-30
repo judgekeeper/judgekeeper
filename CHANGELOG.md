@@ -14,7 +14,7 @@
 - An error's Next line, the "Stopped." line after Ctrl-C and the busy-page line say `--port` before `--no-browser`, as every other line does.
 - `judgekeeper steps` with a missing runs file, and a link refused in `.judgekeeper/`, start with the version line. The link error and the errors about a labels file put the command in backticks.
 - Both marking pages answer a request whose body is not JSON with "expected a JSON object", not the JSON reader's own message.
-- An `id` in a JSONL results file that is not text or a whole number (`true`, `1.5`, `1.0`, a list) stops with its line number, as a steps runs file does, on the website's browser check too. It was read as the text "True" or "1.5" without a word.
+- An `id` in a JSONL results file that is not text or a number (`true`, `false`, a list or an object) stops with its line number, on the website's browser check too. It was read as the text "True" or "[1]" without a word. Numbers read as before, `1.0` as "1.0".
 - `--before` takes a copy of an MLflow store under any name, such as `old.db`, and its `sqlite:///...` address. Only a copy named `mlflow.db` was read, and the address was taken as a folder named "sqlite:".
 - On the answers page, a DeepEval conversation shows each turn under its role, and the answer says it is the conversation above. It showed the turns as JSON text over "(empty answer)".
 - On the answers page, the line that your last mark was not saved (a link that now opens the other page) stays until you mark an answer, not until you skip one, and a screen reader says it once, not twice.
