@@ -191,9 +191,10 @@ def _start_strata(path: Path) -> tuple:
     return batches.strata(read_cached(path, _load_start))
 
 
-def refuse_links(ws: Workspace) -> None:
+def refuse_links(ws: Workspace, command: str | None = None) -> None:
     """Stop (StartError) when `ws.dir`, or anything in it, is a link, or when page.log, which
-    the page adds to, has a second name (a hard link)."""
+    the page adds to, has a second name (a hard link). `command`: what to run again (the
+    command as typed), else program()."""
     from judgekeeper.background import LOG
     from judgekeeper.start import StartError
 
@@ -207,9 +208,10 @@ def refuse_links(ws: Workspace) -> None:
     if link is not None:
         raise StartError(LINK.format(path=shown(link),
                                      kind="folder" if link.is_dir() else "file",
-                                     program=program()))
+                                     program=command or program()))
     if hard_linked(ws.dir / LOG):
-        raise StartError(HARD_LINK.format(path=shown(ws.dir / LOG), program=program()))
+        raise StartError(HARD_LINK.format(path=shown(ws.dir / LOG),
+                                          program=command or program()))
 
 
 def check_writable(ws: Workspace) -> None:
