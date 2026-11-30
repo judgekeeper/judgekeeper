@@ -689,6 +689,9 @@ def _main(argv: list[str] | None) -> int:
         if not textio.next_said:  # a removed command or a page flag said its Next: line
             _next(NEXT_HELP.replace("{command}", program(_command(args_list) or "") + " --help"))
         return EXIT_USAGE
+    from judgekeeper import find
+
+    find.labels_given.clear()  # an earlier run's --labels in this process: not this run's
     try:
         keep_programs_out_of_project(args.path or ".")
         try:

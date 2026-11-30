@@ -537,6 +537,9 @@ def run(path: str | Path = ".", tool: str | None = None, metric: str | None = No
 
 def go(talk: FrontTalk, path: Path, wait: bool, stop: bool, marking: bool) -> int:
     """`judgekeeper`, or (`marking`) `judgekeeper mark`. Returns the exit code."""
+    find.labels_given.clear()
+    if talk.labels and talk.labels != labels_mod.IN_RESULTS:  # labels, never the results
+        find.labels_given.add(Path(talk.labels).resolve())
     talk.say(f"judgekeeper {__version__}")
     talk.say()
     hook = old_hook(path)

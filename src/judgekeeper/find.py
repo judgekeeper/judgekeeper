@@ -1015,6 +1015,11 @@ def session_files(root: Path) -> list[Path]:
     return out
 
 
+# The files --labels names in this run (front.go): labels, never results, so a Label Studio
+# export beside answers with no grade never stands in for them (_answers_alone)
+labels_given: set[Path] = set()
+
+
 def search(root: str | Path) -> Search:
     """Every tool sign and saved result in `root`; see the module docstring for the rules."""
     root = Path(root).resolve()
@@ -1066,6 +1071,13 @@ def search(root: str | Path) -> Search:
                               if owner(root / rel, root) is None]
     walk.search.bad_tables = [b for b in walk.search.bad_tables if owner(b[2], root) is None]
     bad = walk.search.bad_tables
+    if labels_given:  # the labels this run reads: not results to read
+        for tool in list(walk.search.results):
+            kept = [r for r in walk.search.results[tool] if r.path.resolve() not in labels_given]
+            if kept:
+                walk.search.results[tool] = kept
+            else:
+                del walk.search.results[tool]
     if walk.search.answers_only and _answers_alone(walk.search, root):
         for path, size in walk.search.answers_only:
             walk.add("table", path, size)
