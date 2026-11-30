@@ -80,6 +80,7 @@ NEXT_FIX_PREDICTIONS = ("some runs have no pick from your agent-as-a-judge, or a
 # What changed since the last check (result.json's `before`)
 SINCE = "Since the last check{then}, on the same {marks}:"
 SINCE_CHANCE = "  A change smaller than the ranges above could be chance."
+SINCE_SAME = "Since the last check{then}, on the same {marks}, no number changed."
 MARKS_CHANGED = ("{what} changed since the last check, so these numbers are not compared with "
                  "it.")
 LINK_SAID = "link-said.json"  # the link notes the terminal said (start_label.link_news)
@@ -982,7 +983,9 @@ def _report(export: Export, guesses: dict, given: dict, names: frozenset, shown:
     source = ({"marks": f"{SHOWN}/{MARKS_FILE}", "runs": runs_name,
                "reviewer_file": Path(reviewer).name if reviewer else None} if marks
               else _given(Path(export.name), reviewer))
-    before = _before(_read_result(out), people["marks_hash"], reviewers)
+    old = _read_result(out)
+    before = _before(old, people["marks_hash"], reviewers)
+    last = _last_check(old, reviewer)
     _write_result(out, people, reviewers, source, before)
     if not stats["labelled"]:
         say("")
@@ -1016,7 +1019,7 @@ def _report(export: Export, guesses: dict, given: dict, names: frozenset, shown:
             n = left["not_in_export"]
             say(f"  Left out: {n} pick is for a run that is not in {name}." if n == 1
                 else f"  Left out: {n} picks are for runs that are not in {name}.")
-        then = _then(entry, before, names, reviewers, out)
+        then = _then(entry, before, names, reviewers, out, last)
         if then is not None and then["marks_hash"] == people["marks_hash"]:
             for line in _since_lines(entry, then, marks):
                 say(line)
@@ -1190,21 +1193,32 @@ def _before(old: dict | None, marks_hash: str, reviewers: list) -> dict | None:
             "reviewers": list(merged.values())}
 
 
+def _last_check(old: dict | None, reviewer: str | None) -> frozenset:
+    """Who the last check had numbers for (_whose), the names a rename can come from; none
+    when its picks came from elsewhere (a Label Studio export's own, then a picks file, or
+    the other way round): another source is no rename."""
+    if old is None or not isinstance(old.get("reviewers"), list):
+        return frozenset()
+    source = old.get("source") if isinstance(old.get("source"), dict) else {}
+    if (source.get("reviewer_file") is None) != (reviewer is None):
+        return frozenset()
+    return frozenset(_whose(r) for r in old["reviewers"] if isinstance(r, dict))
+
+
 def _then(entry: dict, before: dict | None, names: frozenset, reviewers: list,
-          folder: Path) -> dict | None:
+          folder: Path, last: frozenset = frozenset()) -> dict | None:
     """The earlier numbers `entry` is compared with: its own name's (_whose: a hidden name by
-    its hash). Else, when the picks hold a name no more (a rename), the newest of those, as
-    long as one agent-as-a-judge now has no numbers of its own; else none."""
+    its hash). Else, when one name the last check had (`last`, _last_check) is in the picks
+    no more (a rename), that one's, as long as one agent-as-a-judge now has no numbers of its
+    own; else none."""
     entries = _entries(before)
     if _whose(entry) in entries:
         return entries[_whose(entry)]
     named = {_hidden_sha(name, folder) or name for name in names}
-    gone = [e for who, e in entries.items() if who not in named]
-    if not gone or sum(_whose(r) not in entries for r in reviewers) != 1:
+    gone = [e for who, e in entries.items() if who not in named and who in last]
+    if len(gone) != 1 or sum(_whose(r) not in entries for r in reviewers) != 1:
         return None
-    newest = max(str(e.get("made_at") or "") for e in gone)
-    gone = [e for e in gone if str(e.get("made_at") or "") == newest]
-    return gone[0] if len(gone) == 1 else None
+    return gone[0]
 
 
 def _rate(w) -> str | None:
@@ -1231,17 +1245,24 @@ def _since_lines(entry: dict, then: dict, marks: bool) -> list[str]:
             ("Kappa", _kappa(then["run_level"]), _kappa(entry["run_level"])),
             ("The same first wrong step", _rate(then["step_level"].get("same")),
              _rate(entry["step_level"]["same"]))]
+    moved = any(old is not None and new is not None and old != new for _, old, new in rows)
     rows = [(what, old or "too few", new or "too few") for what, old, new in rows
             if old is not None or new is not None]
     if not rows:
         return []
+    was, now = then.get("runs_compared"), entry.get("runs_compared")
+    if isinstance(was, int) and isinstance(now, int) and was != now:  # other runs, same marks
+        rows.insert(0, ("Runs compared", str(was), str(now)))
     name = then.get("name")
     named = "" if _whose(then) == _whose(entry) else (
         " (then with no model name)" if name == DEFAULT_REVIEWER or not isinstance(name, str)
         else f' (then "{scrub(name)}")')  # as kept in result.json; a key hidden either way
-    lines = [SINCE.format(then=named, marks="marks" if marks else "labels")]
+    what = {"then": named, "marks": "marks" if marks else "labels"}
+    if all(old == new for _, old, new in rows):
+        return [SINCE_SAME.format(**what)]
+    lines = [SINCE.format(**what)]
     lines += [f"  {what}: {old} -> {new}." for what, old, new in rows]
-    if any(old != new for _, old, new in rows):
+    if moved:  # a number both times, and another: "too few" on a side is no range
         lines.append(SINCE_CHANCE)
     return lines
 

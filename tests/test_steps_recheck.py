@@ -143,9 +143,7 @@ def test_no_chance_line_when_no_number_changed():
     entry = {"name": "a", "run_level": {"tpr": w, "tnr": w, "kappa": 0.5},
              "step_level": {"same": None}}
     said = steps._since_lines(entry, dict(entry), marks=True)
-    assert said == [SINCE, "  Runs you say went wrong, caught: 80% (16 of 20) -> 80% (16 of 20).",
-                    "  Runs you say were fine, left alone: 80% (16 of 20) -> 80% (16 of 20).",
-                    "  Kappa: 0.50 -> 0.50."]
+    assert said == ["Since the last check, on the same marks, no number changed."]
 
 
 def test_marks_changed_since_says_one_line_and_no_numbers(here):
