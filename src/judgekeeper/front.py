@@ -3463,6 +3463,8 @@ def _page(talk: FrontTalk, ws: Workspace, counts: dict, wait: bool, saved: bool,
         if page.in_ci():
             talk.para(_no_page(talk, saved, "mark"))
             return EXIT_OK
+        if _said_regraded(head) and not then and waits is None:  # the result page says it too
+            start_label.keep_recheck(ws, _recheck_command(talk, ws))
         # disagreements the person can see: the result page, with its reason boxes (and its
         # link to change a mark); else the marking page, where a mark can always be changed
         if start_label.why_count(ws, start_label.compute(ws, session)):
@@ -3726,6 +3728,17 @@ def _recheck_step(talk: FrontTalk, ws: Workspace, grades_only: bool = False) -> 
         command=_compare_command(talk, ws))
 
 
+def _recheck_command(talk: FrontTalk, ws: Workspace) -> str | None:
+    """The command _recheck_step gives, kept for the result page and report.html
+    (start_label.keep_recheck); None when that step names no command (a pass mark set
+    elsewhere)."""
+    rule = talk.options.get("pass_if")
+    pm = ws.data().get("pass_mark") or {}
+    if rule and pm and pm.get("source") != "pass_if":
+        return None
+    return _compare_command(talk, ws)
+
+
 def _compare_command(talk: FrontTalk, ws: Workspace) -> str:
     """`check` on this run's results: with the pass mark this run was given (--pass-if),
     which `check` reads the scores with too, unless the eval or judgekeeper.toml sets it."""
@@ -3773,6 +3786,10 @@ def _result(talk: FrontTalk, ws: Workspace, found: start.Found, wait: bool, save
     # the terminal's: run where it is printed, as `check` says it
     worse_here = was and checking.worse_step(was["before"], was["after"],
                                              _check_command(talk), ws)
+    few = checking.too_few_here(ws, found) if check and not worse and seen is None else None
+    if seen is None and talk.before is None:  # the page and report.html name the same check
+        start_label.keep_recheck(ws, _recheck_command(talk, ws) if not worse and (
+            check and not few or compare) else None)
     r = (start_label._made(seen, StartSession(seen), _flags_of(talk, saved, ws)) if seen
          else start_label.store_result(ws, session, _flags_of(talk, saved, ws),
                                        worse=worse or None, redraw=True))
@@ -3885,7 +3902,7 @@ def _result(talk: FrontTalk, ws: Workspace, found: start.Found, wait: bool, save
     elif seen is not None:  # fix and mark are about the judge the project uses: nothing moves
         next_step = checking.NEXT_SAME_FILE.removeprefix("Next: ").format(
             command=f"{program('check')} {checking.NEW_RESULTS}")
-    elif check and (few := checking.too_few_here(ws, found)):  # check would say can't tell
+    elif check and few:  # check would say can't tell
         talk.para(few[0])
         talk.say()
         for line in few[1]:  # check's own steps (promptfoo's regrade.yaml)
