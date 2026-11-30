@@ -3242,6 +3242,18 @@ def _waiting(talk: FrontTalk, ws: Workspace, found: start.Found, head: list[str]
             else _recheck_step(talk, ws))
 
 
+def _fix_next(talk: FrontTalk, ws: Workspace, session) -> str | None:
+    """With every answer marked: the result's own Next line when it needs work and `fix` can
+    run (report_page.next_step, as the plain run and the result page say it), else None."""
+    from judgekeeper import fix
+    from judgekeeper.report_page import next_step
+
+    r = start_label.compute(ws, session)
+    if r.get("check") is None or next_step(r) != "fix" or not fix.can_run(ws):
+        return None
+    return "Next: " + NEXT_FIX.format(command=_fix_command(talk))
+
+
 def _all_marked(talk: FrontTalk, ws: Workspace, counts: dict, saved: bool,
                 head: list[str], then: str | None = None) -> int:
     """Every answer is marked and a kind is still short: said, and no page (exit 3)."""
@@ -3435,7 +3447,8 @@ def _page(talk: FrontTalk, ws: Workspace, counts: dict, wait: bool, saved: bool,
         talk.say()
         talk.para("Next: " + then if then  # the new answers wait for a check
                   else _wait_step(ws) if waits is not None
-                  else _all_marked_lines(talk, ws, counts, saved)[1])  # they join later
+                  else _fix_next(talk, ws, session)  # what the result says: fix
+                  or _all_marked_lines(talk, ws, counts, saved)[1])  # they join later
         if opened is not None and opened.server is not None:
             page.serve(opened.server)
         return EXIT_OK

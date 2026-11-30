@@ -236,6 +236,26 @@ def test_every_answer_marked_keeps_the_page_to_change_a_mark(here, capsys, pages
     assert len(pages[0]) == 1  # the page still open from marking
 
 
+def test_every_answer_marked_on_a_judge_that_needs_work_points_to_fix(here, capsys, pages):
+    """Its result says to run `fix`, and so does `mark` once every answer is marked: running
+    the eval on more questions is not what the result asks for."""
+    promptfoo_project(here, split(40, 40))
+    run(capsys, "mark")
+    ws = start_label.Workspace(here)
+    session = start_label.StartSession(ws)
+    groups = {q["id"]: q["group"] for q in ws.data()["queue"]}
+    for k, item in enumerate(session.items):  # every third the other way
+        group = groups[item["id"]]
+        session.update({"id": item["id"], "seconds": 7,
+                        "label": group if k % 3 else {"pass": "fail", "fail": "pass"}[group]})
+    code, out, err = run(capsys)
+    assert _check(out, err) == "Next: to improve your LLM-as-a-judge's rule, run `judgekeeper fix`."
+    code, out, err = run(capsys, "mark")
+    assert code == 0 and "You have marked all 80 answers." in out, out
+    assert _check(out, err) == "Next: to improve your LLM-as-a-judge's rule, run `judgekeeper fix`."
+    assert "run your eval on more questions" not in out, out
+
+
 # Marks for another judge, or from an older judgekeeper: start over ------------------------
 
 def test_a_new_eval_run_goes_on_with_the_marks(here, capsys, pages):
