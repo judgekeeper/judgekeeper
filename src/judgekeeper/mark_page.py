@@ -504,8 +504,22 @@ __TOP__
     return String(name).replace(/([a-z0-9])([A-Z])/g, "$1 $2").toLowerCase()
       .split(/[^a-z0-9]+/).some(function (w) { return OUTPUT_WORDS.indexOf(w) > -1; });
   }
+  // A DeepEval conversation (readers/deepeval): its turns as JSON text and no output of its
+  // own. Its turns as [[role, content], ...], else null.
+  function turns(it) {
+    var value = it.input, list;
+    if (typeof value !== "string" || value.charAt(0) !== "[" ||
+        String(it.output == null ? "" : it.output).trim()) { return null; }
+    try { list = JSON.parse(value); } catch (e) { return null; }
+    if (!Array.isArray(list) || !list.length || !list.every(function (t) {
+      return t && typeof t === "object" && typeof t.role === "string" &&
+        typeof t.content === "string";
+    })) { return null; }
+    return list.map(function (t) { return [t.role, t.content]; });
+  }
   function question(it) {
-    var value = it.input;
+    var value = it.input, said = turns(it);
+    if (said) { return said.length > 1 ? said : said[0][1]; }  // each turn under its role
     if (!Array.isArray(value)) { return value == null ? "" : String(value); }
     var answer = String(it.output == null ? "" : it.output).trim();
     value = value.filter(function (pair) {
@@ -624,14 +638,18 @@ __TOP__
     parts.push({text: prose.join("\\n")});
     return parts;
   }
-  function showAnswer(text) {
+  function showAnswer(text, conversation) {
     var into = $("a-text");
     text = text == null ? "" : String(text);
     codes = [];
     into.textContent = "";
     into.className = "answer" + (chars(text) > LONG_A ? " a-long" :
                                  chars(text) > SHORT_A ? " a-mid" : "");
-    if (!text.trim()) { into.appendChild(el("span", "empty", "(empty answer)")); text = ""; }
+    if (!text.trim()) {
+      into.appendChild(el("span", "empty", conversation ?
+        "(the conversation above is the answer)" : "(empty answer)"));
+      text = "";
+    }
     var parts = fences(text);
     parts.forEach(function (part, k) {  // the line breaks next to a box are the box's edges
       if (part.code != null) { into.appendChild(codeBox(part.code)); return; }
@@ -819,7 +837,7 @@ __TOP__
     $("a-run").hidden = !it.run;
     $("a-again").hidden = it.again == null;  // a marked answer back to check the marks: said
     showQuestion(it);
-    showAnswer(it.output);
+    showAnswer(it.output, turns(it) !== null);
     $("fail").setAttribute("aria-pressed", String(it.label === "fail"));
     $("pass").setAttribute("aria-pressed", String(it.label === "pass"));
     renderQueue(); renderProgress();
