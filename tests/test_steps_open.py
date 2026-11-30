@@ -143,6 +143,18 @@ def test_new_with_no_runs_file_never_suggests_new_again(tmp_path, monkeypatch, c
     assert nexts[0].endswith("steps runs.jsonl`."), said
 
 
+def test_a_port_the_open_page_kept_is_said_and_never_named_again(here, capsys):
+    """With a page open, `--port 9783` gave the open page's link without a word, and its Next
+    named --port 9783, where nothing listens. It says so, as the answers page does."""
+    assert _run(capsys, "steps", "runs.jsonl", "--no-browser", "--port", "9781")[0] == 0
+    code, out, err = _run(capsys, "steps", "runs.jsonl", "--no-browser", "--port", "9783")
+    said = " ".join((out + err).split())
+    assert code == 0, said
+    assert "is already open on port" in said and "so --port 9783 was not used." in said, said
+    assert "--port 9783 --no-browser" not in said, said
+    _run(capsys, "steps", "--stop")
+
+
 def test_in_ci_no_page_opens_and_the_output_is_as_before(here, capsys, pages, monkeypatch):
     monkeypatch.setenv("CI", "true")
     started, _ = pages

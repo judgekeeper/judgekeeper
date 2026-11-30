@@ -895,6 +895,7 @@ def open_runs(file: Path, given: Path, reviewer: str | None, model: str | None,
         COULD_NOT,
         IN_BROWSER,
         NEXT_ANY_PORT,
+        PORT_KEPT,
         PORT_TAKEN,
         RESULT_OPEN,
     )
@@ -918,6 +919,13 @@ def open_runs(file: Path, given: Path, reviewer: str | None, model: str | None,
     except KeyboardInterrupt:  # before its link was printed: no page is left running
         pages.close(ws, opened)
         raise
+    port, kept_note = flags["port"], None
+    asked = options.get("port")
+    if opened is not None and opened.kept and asked not in (None, 0, pages.DEFAULT_PORT) and (
+            asked != opened.port):  # as the answers page says it: its commands use that page
+        kept_note = PORT_KEPT.format(port=opened.port, asked=asked)
+        port = opened.port
+        again = start.page_flags(port, no_browser)
     if not how:
         if opened is not None and opened.server is None:
             background.stop(ws.dir)
@@ -934,7 +942,7 @@ def open_runs(file: Path, given: Path, reviewer: str | None, model: str | None,
     if opened.kept and not no_browser:  # no new tab for a page open already
         _say(IN_BROWSER if done else f"{IN_BROWSER} {CLICK}")
         if how == pages.KEPT:
-            _say(CLOSED_IT.format(command=command(*start.page_flags(flags["port"], True))))
+            _say(CLOSED_IT.format(command=command(*start.page_flags(port, True))))
     elif done:  # opened at the result: its link says so when printed
         if how == pages.BROWSER:
             _say(RESULT_OPEN)
@@ -942,6 +950,9 @@ def open_runs(file: Path, given: Path, reviewer: str | None, model: str | None,
         _say(OPEN if how == pages.BROWSER else CLICK)
     if opened.server is not None:
         _say(STAYS)
+    if kept_note:
+        _say()
+        _say(kept_note)
     marked = steps.marks_path(given).is_file()
     _say()
     if (no_browser or done) and marked and opened.server is None:  # the numbers, also for a
