@@ -1446,7 +1446,19 @@ def kappa_shown(r: dict) -> tuple[str, str | None, str | None]:
     return shown, _two(lo), _two(hi)
 
 
-def _next(r: dict, back: str | None, extra: list[str]) -> str:
+REGRADED_NEXT = ("Your answers were graded again. To check the new grades on your marks, run "
+                 "this in your project folder:")  # as the terminal's Next says it
+
+
+def _cmd_box(command: str) -> str:
+    return (f'<div class="cmd"><code>{look.command(_e(command))}</code>'
+            '<button type="button" '
+            f'class="copy" data-copy aria-label="Copy command: {_e(command)}">'
+            f"{COPY_ICONS}</button>"
+            "</div>")
+
+
+def _next(r: dict, back: str | None, extra: list[str], recheck: str | None = None) -> str:
     """What next, once there is a result: where the marks are saved; when the judge needs work,
     the command (`judgekeeper fix` prints what to do next) in the website's command box with
     Copy; when it is good enough, that there is nothing more to do; then, unless every answer
@@ -1454,14 +1466,18 @@ def _next(r: dict, back: str | None, extra: list[str]) -> str:
     marking page (`back`, with its token) and the command for once it has closed; in
     report.html no link, so the token is never saved, and no line to mark more unless fix
     needs more marks (fix.NOT_ENOUGH). `extra`: lines under the
-    command (how to say why, STARTED_ELSE). NOTES marks where the notes go."""
+    command (how to say why, STARTED_ELSE). `recheck`: after the answers were graded again,
+    the check that compares the new grades (start_label.recheck_of), in place of the step the
+    result gives, as the terminal's Next. NOTES marks where the notes go."""
     step = next_step(r)
-    if step == "mark":
+    if step == "mark" and not recheck:
         return ""
     lead = ("<p>Your marks and reasons are saved in this project's <code>.judgekeeper</code> "
             "folder. You can close this page.</p>")
     act = []
-    if step == "fix" and r.get("fix_ready") is False:  # `fix` would say this: mark more
+    if recheck:
+        act.append(f"<p>{_e(REGRADED_NEXT)}</p>{_cmd_box(recheck)}")
+    elif step == "fix" and r.get("fix_ready") is False:  # `fix` would say this: mark more
         from judgekeeper.fix import NOT_ENOUGH
 
         act.append(f"<p>{_e(NOT_ENOUGH)}</p>")
@@ -1484,7 +1500,7 @@ def _next(r: dict, back: str | None, extra: list[str]) -> str:
         then = (f'<p>Want more certain numbers? <a href="{_e(back)}">Keep marking</a>. It '
                 f"closes by itself after 30 minutes without use. Then run {mark} to open it "
                 "again.</p>")
-    elif more and step == "fix" and r.get("fix_ready") is False:  # NOT_ENOUGH: how to mark more
+    elif more and step == "fix" and r.get("fix_ready") is False and not recheck:  # NOT_ENOUGH
         then = f"<p>To mark more, run {mark} in your project folder.</p>"
     elif more:  # no link back to marking: report.html, or numbers that marks would not narrow
         then = ""
@@ -1526,11 +1542,13 @@ STARTED_ELSE = ("These commands start with `judgekeeper`. If you start judgekeep
 
 
 def page(r: dict, back: str | None = None, fixing: dict | None = None,
-         worse: str | None = None, last: dict | None = None, started_else: bool = False) -> str:
+         worse: str | None = None, last: dict | None = None, started_else: bool = False,
+         recheck: str | None = None) -> str:
     """The result page. `r`: the result; `back`: the link to the marking page while it runs
     (None in report.html); `fixing`: fix.report_section (the mistakes the person can see);
     `worse`: the next step after a check found the new judge worse, in place of the lead's
     and of What next; `last`: that check (check.last_check), said at the top;
+    `recheck`: the check to run after the answers were graded again (_next);
     `started_else`: report.html of a run not started as its commands name the program
     (STARTED_ELSE under them). The page carries its Content-Security-Policy in a meta tag, so
     the saved copy keeps it too.
@@ -1555,7 +1573,7 @@ def page(r: dict, back: str | None = None, fixing: dict | None = None,
     if started_else:
         extra.append(_e(STARTED_ELSE).replace("`judgekeeper`", "<code>judgekeeper</code>"))
     extra = [x for x in extra if x]
-    nxt = "" if worse else _next(r, back, extra)
+    nxt = "" if worse else _next(r, back, extra, recheck)
     head = top + _verdict(r, c, back, worse, above=bool(top))
     notes = _notes(r) + held_note(r, head + lists + nxt + "".join(extra))
     if nxt:

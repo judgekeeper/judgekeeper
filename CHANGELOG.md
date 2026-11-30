@@ -42,6 +42,8 @@
 - On the answers page, a DeepEval conversation with a `scenario` shows the scenario and then each turn under its role. It showed only the scenario, over "(empty answer)".
 - `judgekeeper --labels export.json` in a folder with answers that have no grade (such as `results.csv`) reads those answers. The Label Studio export was taken for the folder's results, so the answers were not read.
 - With a Label Studio export where people labelled different answers, "Answers labelled by each person" and the check against each person count all of that person's answers, as the reference says, not only the answers two or more people labelled. How much the people agree is still on the answers they share.
+- `judgekeeper steps` with one picks file holding two agent-as-a-judges, then a picks file with only one of them, compares that one with its own numbers ("no number changed"). It was taken as a rename of the one that left, and showed a change that did not happen. A name is taken as a rename only when the last check did not have it.
+- After your answers were graded again, the result page and `report.html` say to run `judgekeeper check` to check the new grades on your marks, as the terminal does. They said to run `judgekeeper fix`.
 
 ## 1.5.0 (2026-11-28)
 

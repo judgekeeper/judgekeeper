@@ -257,6 +257,45 @@ def _write_json(path: Path, data) -> None:
     write_replacing(path, json.dumps(_scrubbed(data), indent=2, ensure_ascii=False) + "\n")
 
 
+RECHECK = "recheck"  # start.json: the check a run gave as Next after the answers were graded again
+
+
+def _last_check_time(ws: Workspace) -> str | None:
+    from judgekeeper import check
+
+    checks = check._history(ws)
+    return str(checks[-1].get("time")) if checks else None
+
+
+def keep_recheck(ws: Workspace, command: str | None) -> None:
+    """The check a run gave as its Next after the answers were graded again (None: none),
+    kept for the result page and report.html, which read no results: they name it too,
+    until a check is made (recheck_of)."""
+    try:
+        data = ws.data()
+    except (OSError, ValueError):
+        return
+    entry = {"command": command, "after": _last_check_time(ws)} if command else None
+    if data.get(RECHECK) == entry:
+        return
+    if entry is None:
+        data.pop(RECHECK, None)
+    else:
+        data[RECHECK] = entry
+    _write_json(ws.start, data)
+
+
+def recheck_of(ws: Workspace) -> str | None:
+    """keep_recheck's command, while no check was made since; else None."""
+    try:
+        entry = ws.data().get(RECHECK)
+    except (OSError, ValueError, AttributeError):
+        return None
+    if not (isinstance(entry, dict) and isinstance(entry.get("command"), str)):
+        return None
+    return entry["command"] if entry.get("after") == _last_check_time(ws) else None
+
+
 # The queue -------------------------------------------------------------------------------
 
 AHEAD = 100  # answers past the furthest one marked that the page gets at once
@@ -1556,11 +1595,13 @@ def link_news(ws: Workspace, made: dict | None) -> bool:
 
 
 def result_html(r: dict, back: str | None = None, fixing: dict | None = None,
-                worse: str | None = None, last: dict | None = None) -> str:
+                worse: str | None = None, last: dict | None = None,
+                recheck: str | None = None) -> str:
     """The result page; `back`: the link to the marking page while it runs (the page then asks
     why on each disagreement); `fixing`: the mistakes the person can see
     (fix.report_section); `worse`: the next step after a check found the new judge worse
-    (check.worse_step), and `last` that check (check.last_check). No value on it holds a
+    (check.worse_step), and `last` that check (check.last_check); `recheck`: the check to run
+    after the answers were graded again (recheck_of). No value on it holds a
     hidden character (redact.visible). Without `back` it is report.html, a file people share:
     its commands name the program plainly (textio.plainly), the next step's too."""
     from judgekeeper import textio
@@ -1568,14 +1609,17 @@ def result_html(r: dict, back: str | None = None, fixing: dict | None = None,
 
     if r.get("graded") is False:
         page = no_grades_page  # answers with no grade: their own page
+        recheck = None
+    more = {"recheck": recheck} if recheck else {}
     if back is not None:
-        return visible(page(r, back, fixing, worse, last))
+        return visible(page(r, back, fixing, worse, last, **more))
     typed = textio.program()
     with textio.plainly():
         plain = textio.program()
-        if worse and typed != plain:  # made for the terminal too (check.worse_step)
-            worse = worse.replace(f"{typed} ", f"{plain} ")
-        return visible(page(r, back, fixing, worse, last, started_else=typed != plain))
+        if typed != plain:  # made for the terminal too (check.worse_step, keep_recheck)
+            worse = worse and worse.replace(f"{typed} ", f"{plain} ")
+            more = {k: v.replace(typed, plain, 1) for k, v in more.items()}
+        return visible(page(r, back, fixing, worse, last, started_else=typed != plain, **more))
 
 
 def _fixing(ws: Workspace, r: dict, session: StartSession | None = None) -> dict | None:
@@ -1672,7 +1716,8 @@ def write_report(ws: Workspace, worse: str | None = None) -> None:
         return
     if isinstance(r, dict) and r.get("graded") is not False:
         write_replacing(ws.report_html, result_html(_scrubbed(_now(ws, r)), fixing=_fixing(ws, r),
-                                                    worse=worse, last=_last_check(ws, worse)))
+                                                    worse=worse, last=_last_check(ws, worse),
+                                                    recheck=recheck_of(ws)))
 
 
 def result_again(ws: Workspace, session: StartSession, flags: dict | None = None) -> None:
@@ -1720,7 +1765,7 @@ def live_result(ws: Workspace, session: StartSession, flags: dict | None = None,
 
     worse = check.page_worse(ws)  # as report.html says it after a "Worse"
     return result_html(_scrubbed(_now(ws, r)), back, fixing=fixing, worse=worse,
-                       last=_last_check(ws, worse))
+                       last=_last_check(ws, worse), recheck=recheck_of(ws))
 
 
 OWN_FILES = ("table", "mapped")  # results in the person's own format: no metric name
@@ -2023,7 +2068,8 @@ def store_result(ws: Workspace, session: StartSession,
     # report.html, the history line, then result.json: stopped half way (Ctrl-C), the saved
     # result is the old one, which the next run sees as not made from these marks (repair)
     write_replacing(ws.report_html, result_html(_scrubbed(r), fixing=_fixing(ws, r), worse=worse,
-                                                last=_last_check(ws, worse)))
+                                                last=_last_check(ws, worse),
+                                                recheck=recheck_of(ws)))
     if ws.result_html.is_file() and not ws.result_html.is_symlink():
         ws.result_html.unlink()
     _add_history_line(ws, r)
