@@ -136,6 +136,8 @@ MOVED = {
 }
 # The same when the marks are yours (the page, --labels), as the table says ("Agreed with you")
 MOVED_YOURS = MOVED | {
+    "not_sure": ("Too early to tell whether your LLM-as-a-judge moved. These {n} marks can't "
+                 "rule out a drop of up to {d} points."),
     "worse": ("Your LLM-as-a-judge moved: on the {n} answers you marked, it agrees with you "
               "less than before."),
     "no_drop": ("Your LLM-as-a-judge did not get worse on the {n} answers you marked. If your "
@@ -707,11 +709,18 @@ def _next_change(state: State) -> str:
     return _command(state)
 
 
-def next_as_plain(state: State, r: dict | None) -> tuple[list[str], str]:
+def next_as_plain(state: State, r: dict | None, found) -> tuple[list[str], str]:
     """What the plain run right after says as its Next step (front.result_next, the one
-    place it is decided), with the lines before it, for the result `r` (None: too few marks
-    for one), from `check`'s own commands: the same steps, run from here."""
-    from judgekeeper import front
+    place it is decided), with the lines before it, for the marks' result `r` as `check` left
+    it (_from_marks: no verdict when too few marks count, some of them perhaps waiting for the
+    new LLM-as-a-judge's grades), from `check`'s own commands: the same steps, run from here.
+    The answers in the results (`found`) never marked are a batch the plain run adds for
+    marking first (batches.add): they wait as its newer answers do."""
+    from judgekeeper import batches, front
+
+    if r is not None and (n := len(batches.new_answers(state.ws, found))):
+        kept = r.get("batches") or {}
+        r = {**r, "batches": {**kept, "waiting": (kept.get("waiting") or 0) + n}}
 
     mark = mark_here(state.ws)  # as the plain run names it: it reads the file taken on
     return front.result_next(state.ws, r, mark=mark, fix=_fix_command(state),
@@ -975,7 +984,6 @@ WAIT_COUNT = "To count them, " + WAIT_NEXT
 NO_GRADE_LEFT = ("Your new LLM-as-a-judge has no Pass or Fail grade on the answers left to "
                  "mark, so a new mark can't count yet.")
 WAIT_MORE = "To count new marks, first " + WAIT_NEXT
-NEXT_WAIT_MORE = "to count new marks, first " + WAIT_NEXT  # after check: the compare is done
 WAIT_GROUP = "To check those marks, " + WAIT_NEXT  # one group stuck (NO_GRADE_IN), none wait
 # One group still needs page marks to check the imported marks, and every answer left there
 # waits ({did}: the group, as the old LLM-as-a-judge graded it; {name}: where they came from)
@@ -2341,20 +2349,18 @@ def full(path: str, said: Said, pass_if: str | None = None) -> int:
     # the Next line, from the pass mark in use now: one taken on above, or the one kept
     again = _command(state) + (f" --pass-if {quote_arg(state.pass_if)}" if held and state.pass_if
                                else "")  # a held one is re-checked with it, never the old
-    then: str | None = None
-    asks = False  # whether it asks for new marks: none, if a new mark can only wait (below)
+    then: str | None = None  # taken on: the plain run's own Next (below)
     if worse:  # not taken on, and the eval still runs it: go back
         then = "Next: " + worse_step(old, new, _next_change(state), state.ws,
                                      again=_command(state))
-    elif (picked["ask"] or unsure) and n < total and every:  # marks the results did not hold:
-        # more marks can't be made, and new answers would not help
+    elif held and (picked["ask"] or unsure) and n < total and every:  # "Not sure" with a big
+        # drop, not taken on, on marks the results did not hold: more marks can't be made
         then = "Next: " + regrade_marked(state, every=True, found=found)
-    elif picked["ask"]:
-        asks = True
+    elif picked["ask"]:  # these marks chose the changes (picks_lines): new ones measure it,
+        # taken on or not, unless a new mark could only wait (below)
         need = PICK_MARKS - picked["new_marks"]
         then = "Next: " + next_marks(state.ws, next_new_marks(mark, need, again), need=need)
-    elif unsure and held:  # "Not sure" with a big drop, not taken on: more marks settle it
-        asks = True
+    elif held:  # "Not sure" with a big drop, not taken on: more marks settle it
         then = "Next: " + next_marks(state.ws, NEXT_NOT_SURE.format(mark=mark, command=again))
     after = _from_marks(state.ws) if not held else None  # the result the plain run shows
     level = (after or {}).get("verdict_level")
@@ -2366,11 +2372,10 @@ def full(path: str, said: Said, pass_if: str | None = None) -> int:
         if after and after.get("written_from") and fresh is None:  # else said above
             said.say(written_from(old, new))
         said.say()
-    if asks and (after or {}).get("only_wait"):  # a new mark could only wait
-        wait = WAIT_NEXT if after.get("waiting") else NEXT_WAIT_MORE
-        then = "Next: " + wait.format(run=wait_run(state.ws))
+    if not held and picked["ask"] and (after or {}).get("only_wait"):
+        then = None  # a new mark could only wait: the plain run's step, its grades first
     if then is None:  # taken on: the plain run's own Next, said the same way (next_as_plain)
-        lines, step = next_as_plain(state, after if level else None)
+        lines, step = next_as_plain(state, after, found)
         for line in lines:
             said.para(line)
             said.say()
