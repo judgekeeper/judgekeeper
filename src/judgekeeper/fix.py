@@ -38,7 +38,13 @@ from judgekeeper.judgments import read_run
 from judgekeeper.links import link, said
 from judgekeeper.records import RecordsError
 from judgekeeper.redact import one_line, scrub
-from judgekeeper.start_label import Workspace, every_marked, next_marks, shown_folder
+from judgekeeper.start_label import (
+    Workspace,
+    conversation_text,
+    every_marked,
+    next_marks,
+    shown_folder,
+)
 from judgekeeper.table import guard_cell
 from judgekeeper.textio import (
     ANYWHERE,
@@ -170,6 +176,14 @@ REGRADE = {
                  "through `deepeval test run`. It saves a new test_run_<date>.json in your "
                  "results folder."),
 }
+# A DeepEval conversation is matched as itself (its scenario and turns): a test case made from
+# its row is another answer. All conversations: this line; some: added to the one above.
+CONVERSATIONS = ("DeepEval: run the same conversations again (the same scenario and turns) "
+                 "with your metric's new rule and the same name, through `deepeval test run`. "
+                 f"`answer` in {ANSWERS} lists each one's turns. It saves a new "
+                 "test_run_<date>.json in your results folder.")
+SOME_CONVERSATIONS = ("For a row whose `answer` lists a conversation's turns, run the same "
+                      "conversation again (the same scenario and turns) instead.")
 OWN = f"Grade {ANSWERS} with your own code."
 # promptfoo: a ready config that grades the marked answers again (written as text: no YAML
 # parser; every value is a JSON string, which is also a YAML string)
@@ -315,7 +329,8 @@ class Marks:
         same = why["rule_hash"] == rule_hash(self.data.get("rule"))
         return {"id": i, "judge": self.judge[i], "final": self.person[i],
                 "earlier": i in self.earlier,
-                "input": display(raw.get("input")), "output": display(raw.get("output")),
+                "input": display(raw.get("input")),
+                "output": conversation_text(raw) or display(raw.get("output")),
                 "score": self.scores.get(i), "reason": self.reasons.get(i, ""),
                 "why": self.notes.get(i, ""), "reasons": taps,
                 "words": {k: self.own[k]["text"] for k in taps if k in self.own},
@@ -834,7 +849,7 @@ def report_section(ws: Workspace, m: Marks | None = None) -> dict | None:
     buttons. Never a hidden mark. None when there is none. A split.json that can't be used
     can't say which marks are kept aside: no mistake and `split_unknown`. `m`: the marks,
     when the caller has them (Marks(ws))."""
-    from judgekeeper.start_label import answer_or_id
+    from judgekeeper.start_label import shown_answer
 
     try:
         m = m if m is not None else Marks(ws)
@@ -856,7 +871,7 @@ def report_section(ws: Workspace, m: Marks | None = None) -> dict | None:
     return {"mistakes": [{"id": r["id"], "judge": r["judge"], "final": r["final"],
                           "question": _question(m, r), "fields": _fields(m, r),
                           "answer": reasons.canonical(
-                              answer_or_id(m.rows.get(r["id"], {}), r["id"])),
+                              shown_answer(m.rows.get(r["id"], {}), r["id"])),
                           "reason": r["reason"], "why": why(r)}
                          for r in wrong],
             "parts": m.parts, "left_out": reasons.parts_left_out(m.data),
@@ -1517,7 +1532,7 @@ def write_answers(ws: Workspace, m: Marks) -> int:
     table = m.data.get("tool") == "table"
     rows = list(dict.fromkeys(((r := m.rows.get(i, {})).get("case"),
                                question_text(r.get("input"), r.get("output")),
-                               answer_text(r.get("output")))
+                               _answer_cell(r))
                               for i in m.person))
     own = _id_column(ws) if table else None
     if own is None or not all(isinstance(case, str) and case for case, _, _ in rows):
@@ -1614,7 +1629,7 @@ def _rewrite_lacking(talk: Talk, ws: Workspace, m: Marks, ids: list[str]) -> Non
         held = set()
     rows = (m.rows.get(i, {}) for i in ids)
     if all((_csv_cell(m, question_text(r.get("input"), r.get("output"))),
-            _csv_cell(m, answer_text(r.get("output"))))
+            _csv_cell(m, _answer_cell(r)))
            in held for r in rows):
         return
     write_answers(ws, m)
@@ -1654,6 +1669,13 @@ def answer_text(value) -> str:
     from judgekeeper.start_label import display
 
     return scrub(display(value))
+
+
+def _answer_cell(row: dict) -> str:
+    """An answer as marked-answers.csv holds it: a conversation's turns as "role: text" lines
+    (start_label.conversation_text), so grading the file again has them; else answer_text."""
+    said = conversation_text(row)
+    return scrub(said) if said is not None else answer_text(row.get("output"))
 
 
 def mlflow_store(ws: Workspace, here: bool = True) -> str | None:
@@ -1989,11 +2011,17 @@ def not_a_column(ws: Workspace) -> list[str]:
 
 
 def regrade_line(tool: str | None, run: str = f"run `judgekeeper fix {NEW_RECORDS}`",
-                 file: str | None = None, columns=TABLE_COLUMNS) -> str:
+                 file: str | None = None, columns=TABLE_COLUMNS,
+                 conversations: str = "none") -> str:
     """How to grade the marked answers again with the person's own eval tool (`run`: the
     step that gives `fix` the new records, Talk.run); for a format of its own, `file` is the
     results file read at the start; for a table, `columns` are its question, answer and
-    grade columns (table_columns)."""
+    grade columns (table_columns); for DeepEval, whether "all", "some" or "none" of the
+    marked answers are conversations (conversations_marked)."""
+    if tool == "deepeval" and conversations == "all":
+        return CONVERSATIONS
+    if tool == "deepeval" and conversations == "some":
+        return f"{REGRADE['deepeval']} {SOME_CONVERSATIONS}"
     if tool == "records":
         return RECORD_AGAIN.format(run=run)
     if tool == "mapped" and file:
@@ -2001,6 +2029,14 @@ def regrade_line(tool: str | None, run: str = f"run `judgekeeper fix {NEW_RECORD
     if tool == "table":
         return f"{OWN} {TABLE.format(names=', '.join(f'`{c}`' for c in columns))}"
     return REGRADE.get(tool or "", OWN)
+
+
+def conversations_marked(ws: Workspace) -> str:
+    """Whether "all", "some" or "none" of the marked answers are DeepEval conversations
+    (start_label.conversation_text), as marked-answers.csv holds them."""
+    m = Marks(ws)
+    said = [conversation_text(m.rows.get(i, {})) is not None for i in m.person]
+    return "none" if not any(said) else "all" if all(said) else "some"
 
 
 def table_columns(ws: Workspace) -> tuple[str, ...]:
@@ -2198,7 +2234,8 @@ def _next_regrade(talk: Talk, ws: Workspace, tool: str | None, first: str | None
     steps = (regrade_steps(ws, talk.program("fix"), away=talk.away()) if tool == "promptfoo"
              else None)
     talk.para(steps or regrade_line(tool, talk.run(NEW_RECORDS), _first_file(ws),
-                                    _kept_columns(ws) if tool == "table" else TABLE_COLUMNS))
+                                    _kept_columns(ws) if tool == "table" else TABLE_COLUMNS,
+                                    conversations_marked(ws) if tool == "deepeval" else "none"))
     if steps:  # a ready config: the steps above are the whole way
         for line in not_a_column(ws):
             talk.para(line)

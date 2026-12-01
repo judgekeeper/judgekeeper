@@ -82,6 +82,7 @@ NEXT_FIX_PREDICTIONS = ("some runs have no pick from your agent-as-a-judge, or a
 SINCE = "Since the last check{then}, on the same {marks}:"
 SINCE_CHANCE = "  A change smaller than the ranges above could be chance."
 SINCE_SAME = "Since the last check{then}, on the same {marks}, no number changed."
+COMPARED_WITH = "compared_with"  # result.json: the earlier name a renamed one was compared with
 MARKS_CHANGED = ("{what} changed since the last check, so these numbers are not compared with "
                  "it.")
 LINK_SAID = "link-said.json"  # the link notes the terminal said (start_label.link_news)
@@ -996,6 +997,11 @@ def _report(export: Export, guesses: dict, given: dict, names: frozenset, shown:
     old = _read_result(out)
     before = _before(old, people["marks_hash"], reviewers)
     last = _last_check(old, reviewer)
+    renamed = _renamed(old) if last else {}
+    thens = [_then(entry, before, names, reviewers, out, last, renamed) for entry in reviewers]
+    for entry, then in zip(reviewers, thens, strict=True):  # a rename, kept for a look again
+        if then is not None and _whose(then) != _whose(entry):
+            entry[COMPARED_WITH] = _whose(then)
     _write_result(out, people, reviewers, source, before)
     if not stats["labelled"]:
         say("")
@@ -1019,7 +1025,7 @@ def _report(export: Export, guesses: dict, given: dict, names: frozenset, shown:
         return EXIT_NEEDS_YOU
     marks_changed = False
     tags = _hidden_tags([entry["name"] for entry in reviewers])
-    for entry in reviewers:
+    for entry, then in zip(reviewers, thens, strict=True):
         say("")
         for line in _reviewer_lines(entry["name"], entry, marks, tags.get(entry["name"], "")):
             say(line)
@@ -1031,7 +1037,6 @@ def _report(export: Export, guesses: dict, given: dict, names: frozenset, shown:
             n = left["not_in_export"]
             say(f"  Left out: {n} pick is for a run that is not in {name}." if n == 1
                 else f"  Left out: {n} picks are for runs that are not in {name}.")
-        then = _then(entry, before, names, reviewers, out, last)
         if then is not None and then["marks_hash"] == people["marks_hash"]:
             for line in _since_lines(entry, then, marks):
                 say(line)
@@ -1181,9 +1186,9 @@ def _entries(before: dict | None) -> dict:
 def _before(old: dict | None, marks_hash: str, reviewers: list) -> dict | None:
     """result.json's `before`: each agent-as-a-judge's numbers from the last check that had
     it, with that check's marks_hash and made_at. The last check's numbers go in, by name,
-    over the ones kept, unless they are the same as now on the same marks (looked at again,
-    as the result page does on every view): then the ones that name had stay. A name left
-    out of a check (another --model) keeps its numbers."""
+    over the ones kept, unless the check is looked at again (the same names, each with the
+    same numbers on the same marks, as the result page does on every view): then the ones
+    that name had stay. A name left out of a check (another --model) keeps its numbers."""
     if old is None:
         return None
     kept = _valid_before(old.get("before"))
@@ -1193,9 +1198,10 @@ def _before(old: dict | None, marks_hash: str, reviewers: list) -> dict | None:
     if not isinstance(last_hash, str) or not last:
         return kept
     now = dict(zip((_whose(r) for r in reviewers), _kept_numbers(reviewers), strict=True))
+    again = last_hash == marks_hash and {_whose(e) for e in last} <= set(now)
     merged, took = _entries(kept), False
     for entry in last:
-        if last_hash == marks_hash and now.get(_whose(entry)) == entry:
+        if again and now.get(_whose(entry)) == entry:
             continue
         merged[_whose(entry)] = {**entry, "marks_hash": last_hash, "made_at": old.get("made_at")}
         took = True
@@ -1217,15 +1223,27 @@ def _last_check(old: dict | None, reviewer: str | None) -> frozenset:
     return frozenset(_whose(r) for r in old["reviewers"] if isinstance(r, dict))
 
 
+def _renamed(old: dict | None) -> dict:
+    """Whose numbers each agent-as-a-judge of the last check was compared with as a rename
+    (COMPARED_WITH), by _whose."""
+    reviewers = old.get("reviewers") if isinstance(old, dict) else None
+    return {_whose(r): r[COMPARED_WITH] for r in reviewers or []
+            if isinstance(r, dict) and isinstance(r.get(COMPARED_WITH), str)}
+
+
 def _then(entry: dict, before: dict | None, names: frozenset, reviewers: list,
-          folder: Path, last: frozenset = frozenset()) -> dict | None:
+          folder: Path, last: frozenset = frozenset(), renamed: dict | None = None) -> dict | None:
     """The earlier numbers `entry` is compared with: its own name's (_whose: a hidden name by
-    its hash). Else, when one name the last check had (`last`, _last_check) is in the picks
+    its hash). Else, for a name the last check had, the ones it was compared with there as a
+    rename (`renamed`, _renamed: the check looked at again says the same). Else, for a name
+    the last check did not have (`last`, _last_check), when one name it had is in the picks
     no more (a rename), that one's, as long as one agent-as-a-judge now has no numbers of its
     own; else none."""
     entries = _entries(before)
     if _whose(entry) in entries:
         return entries[_whose(entry)]
+    if _whose(entry) in last:  # not a new name: never another's numbers but its rename's
+        return entries.get((renamed or {}).get(_whose(entry)))
     named = {_hidden_sha(name, folder) or name for name in names}
     gone = [e for who, e in entries.items() if who not in named and who in last]
     if len(gone) != 1 or sum(_whose(r) not in entries for r in reviewers) != 1:

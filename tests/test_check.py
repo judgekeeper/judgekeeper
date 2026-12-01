@@ -318,8 +318,8 @@ def test_no_drop_exits_0_and_the_next_check_has_nothing_to_do(here, capsys):
             "10 points.") in " ".join(out.split())
     assert "drops by no more than" not in out  # no answer went from right to wrong
     assert "turned" not in out
-    assert _next(out) == ("Next: nothing to do. Run `judgekeeper check` again after you "
-                          "change your LLM-as-a-judge.")
+    assert _next(out) == ("Next: nothing to do. When you change your LLM-as-a-judge or "
+                          "update your eval tool, run `judgekeeper check`.")  # as a plain run
     code, out = run(capsys)
     assert code == 0
     day = datetime.now().astimezone()

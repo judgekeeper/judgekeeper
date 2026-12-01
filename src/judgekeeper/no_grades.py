@@ -325,7 +325,7 @@ def section(ws, r: dict, session=None) -> dict | None:
     order (r["fails"]), each as fix.report_section gives a mistake (no LLM-as-a-judge grade
     or reason), the person's own buttons and the results file; with a comparison (compare),
     it and the shown answers that broke, as the mistakes are. None before a result."""
-    from judgekeeper.start_label import StartSession, answer_or_id, shown_question
+    from judgekeeper.start_label import StartSession, shown_answer, shown_question
 
     if r.get("check") != "result":
         return None
@@ -347,7 +347,7 @@ def section(ws, r: dict, session=None) -> dict | None:
             fields = kept if len(kept) > 1 else None
         why = reasons.of_line(m.last.get(i) if m else None)
         return {"id": i, "judge": None, "final": "fail", "question": shown,
-                "fields": fields, "answer": reasons.canonical(answer_or_id(raw, i)),
+                "fields": fields, "answer": reasons.canonical(shown_answer(raw, i)),
                 "reason": "", "why": {"reasons": why["reasons"], "note": why["note"],
                                       "rule_parts": [], "spans": why["spans"]}}
 
@@ -1030,7 +1030,7 @@ def _shown_answer(r: dict) -> str:
 def _failed_rows(ws, session, r: dict) -> list[dict]:
     """The answers failed that the result lists (r["fails"]: none kept aside), as
     failed_md reads them."""
-    from judgekeeper.start_label import display
+    from judgekeeper.start_label import conversation_text, display
 
     if r.get("check") != "result":
         return []
@@ -1043,7 +1043,8 @@ def _failed_rows(ws, session, r: dict) -> list[dict]:
             continue
         why = reasons.of_line(m.last.get(i) if m else None)
         rows.append({"id": i, "final": "fail", "input": display(raw.get("input")),
-                     "output": display(raw.get("output")), "reasons": row["reasons"],
+                     "output": conversation_text(raw) or display(raw.get("output")),
+                     "reasons": row["reasons"],
                      "words": row["words"], "why": why["note"], "spans": why["spans"]})
     return rows
 

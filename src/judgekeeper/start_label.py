@@ -191,9 +191,10 @@ def _start_strata(path: Path) -> tuple:
     return batches.strata(read_cached(path, _load_start))
 
 
-def refuse_links(ws: Workspace) -> None:
+def refuse_links(ws: Workspace, command: str | None = None) -> None:
     """Stop (StartError) when `ws.dir`, or anything in it, is a link, or when page.log, which
-    the page adds to, has a second name (a hard link)."""
+    the page adds to, has a second name (a hard link). `command`: what to run again (the
+    command as typed), else program()."""
     from judgekeeper.background import LOG
     from judgekeeper.start import StartError
 
@@ -207,9 +208,10 @@ def refuse_links(ws: Workspace) -> None:
     if link is not None:
         raise StartError(LINK.format(path=shown(link),
                                      kind="folder" if link.is_dir() else "file",
-                                     program=program()))
+                                     program=command or program()))
     if hard_linked(ws.dir / LOG):
-        raise StartError(HARD_LINK.format(path=shown(ws.dir / LOG), program=program()))
+        raise StartError(HARD_LINK.format(path=shown(ws.dir / LOG),
+                                          program=command or program()))
 
 
 def check_writable(ws: Workspace) -> None:
@@ -253,6 +255,45 @@ def _scrubbed(value):
 
 def _write_json(path: Path, data) -> None:
     write_replacing(path, json.dumps(_scrubbed(data), indent=2, ensure_ascii=False) + "\n")
+
+
+RECHECK = "recheck"  # start.json: the check a run gave as Next after the answers were graded again
+
+
+def _last_check_time(ws: Workspace) -> str | None:
+    from judgekeeper import check
+
+    checks = check._history(ws)
+    return str(checks[-1].get("time")) if checks else None
+
+
+def keep_recheck(ws: Workspace, command: str | None) -> None:
+    """The check a run gave as its Next after the answers were graded again (None: none),
+    kept for the result page and report.html, which read no results: they name it too,
+    until a check is made (recheck_of)."""
+    try:
+        data = ws.data()
+    except (OSError, ValueError):
+        return
+    entry = {"command": command, "after": _last_check_time(ws)} if command else None
+    if data.get(RECHECK) == entry:
+        return
+    if entry is None:
+        data.pop(RECHECK, None)
+    else:
+        data[RECHECK] = entry
+    _write_json(ws.start, data)
+
+
+def recheck_of(ws: Workspace) -> str | None:
+    """keep_recheck's command, while no check was made since; else None."""
+    try:
+        entry = ws.data().get(RECHECK)
+    except (OSError, ValueError, AttributeError):
+        return None
+    if not (isinstance(entry, dict) and isinstance(entry.get("command"), str)):
+        return None
+    return entry["command"] if entry.get("after") == _last_check_time(ws) else None
 
 
 # The queue -------------------------------------------------------------------------------
@@ -359,7 +400,8 @@ def prepare(found, say, ws: Workspace | None = None, keep_marks: bool = False) -
     for q in queue:
         a = answers[q["id"]]
         pool.append({"id": a.id, "input": a.input, "output": a.output, **a.agent,
-                     **({"case": a.case} if a.case else {})})  # project.same_questions
+                     **({"case": a.case} if a.case else {}),  # project.same_questions
+                     **({"turns": a.turns} if a.turns else {})})  # shown on the page
         records.append(judge_record(a, found))
     pool = _scrubbed(pool)
     write_replacing(ws.pool, "".join(json.dumps(p, ensure_ascii=False) + "\n" for p in pool))
@@ -513,6 +555,35 @@ def display(value) -> str:
                          for k, v in value.items())
     chat = _chat_text(value)
     return chat if chat is not None else json.dumps(value, ensure_ascii=False, indent=2)
+
+
+def conversation_text(raw: dict) -> str | None:
+    """A DeepEval conversation's turns as text, one "role: text" line each, as the result page,
+    report.html and fix's files show its answer; None for any other answer. As the marking
+    page reads one (mark_page's turns()): no answer text of its own, and its turns beside a
+    scenario (`turns`) or as JSON text in its question. Its scenario stays the question."""
+    if display(raw.get("output")).strip():
+        return None
+    said = raw.get("turns")
+    if not isinstance(said, list):
+        value = raw.get("input")
+        if not (isinstance(value, str) and value.startswith("[")):
+            return None
+        try:
+            said = json.loads(value)
+        except ValueError:
+            return None
+    if not (isinstance(said, list) and said and all(
+            isinstance(t, dict) and isinstance(t.get("role"), str)
+            and isinstance(t.get("content"), str) for t in said)):
+        return None
+    return "\n".join(f"{t['role']}: {t['content']}" for t in said)
+
+
+def shown_answer(raw: dict, item_id: str) -> str:
+    """The answer as the result page and the files show it: a conversation's turns
+    (conversation_text), else as the marking page shows it (answer_or_id)."""
+    return conversation_text(raw) or answer_or_id(raw, item_id)
 
 
 def answer_or_id(raw: dict, item_id: str) -> str:
@@ -1108,6 +1179,7 @@ class StartSession(LabelSession):
                                                        raw.get("output")),
                 "output": answer_or_id(raw, i["id"]), "label": i["label"],
                 "skipped": i["deferred"],
+                **({"turns": raw["turns"]} if isinstance(raw.get("turns"), list) else {}),
                 **({"run": self.runs[i["id"]]} if i["id"] in self.runs else {})}
 
     def state(self) -> dict:
@@ -1552,11 +1624,13 @@ def link_news(ws: Workspace, made: dict | None) -> bool:
 
 
 def result_html(r: dict, back: str | None = None, fixing: dict | None = None,
-                worse: str | None = None, last: dict | None = None) -> str:
+                worse: str | None = None, last: dict | None = None,
+                recheck: str | None = None) -> str:
     """The result page; `back`: the link to the marking page while it runs (the page then asks
     why on each disagreement); `fixing`: the mistakes the person can see
     (fix.report_section); `worse`: the next step after a check found the new judge worse
-    (check.worse_step), and `last` that check (check.last_check). No value on it holds a
+    (check.worse_step), and `last` that check (check.last_check); `recheck`: the check to run
+    after the answers were graded again (recheck_of). No value on it holds a
     hidden character (redact.visible). Without `back` it is report.html, a file people share:
     its commands name the program plainly (textio.plainly), the next step's too."""
     from judgekeeper import textio
@@ -1564,14 +1638,17 @@ def result_html(r: dict, back: str | None = None, fixing: dict | None = None,
 
     if r.get("graded") is False:
         page = no_grades_page  # answers with no grade: their own page
+        recheck = None
+    more = {"recheck": recheck} if recheck else {}
     if back is not None:
-        return visible(page(r, back, fixing, worse, last))
+        return visible(page(r, back, fixing, worse, last, **more))
     typed = textio.program()
     with textio.plainly():
         plain = textio.program()
-        if worse and typed != plain:  # made for the terminal too (check.worse_step)
-            worse = worse.replace(f"{typed} ", f"{plain} ")
-        return visible(page(r, back, fixing, worse, last, started_else=typed != plain))
+        if typed != plain:  # made for the terminal too (check.worse_step, keep_recheck)
+            worse = worse and worse.replace(f"{typed} ", f"{plain} ")
+            more = {k: v.replace(typed, plain, 1) for k, v in more.items()}
+        return visible(page(r, back, fixing, worse, last, started_else=typed != plain, **more))
 
 
 def _fixing(ws: Workspace, r: dict, session: StartSession | None = None) -> dict | None:
@@ -1668,7 +1745,8 @@ def write_report(ws: Workspace, worse: str | None = None) -> None:
         return
     if isinstance(r, dict) and r.get("graded") is not False:
         write_replacing(ws.report_html, result_html(_scrubbed(_now(ws, r)), fixing=_fixing(ws, r),
-                                                    worse=worse, last=_last_check(ws, worse)))
+                                                    worse=worse, last=_last_check(ws, worse),
+                                                    recheck=recheck_of(ws)))
 
 
 def result_again(ws: Workspace, session: StartSession, flags: dict | None = None) -> None:
@@ -1716,7 +1794,7 @@ def live_result(ws: Workspace, session: StartSession, flags: dict | None = None,
 
     worse = check.page_worse(ws)  # as report.html says it after a "Worse"
     return result_html(_scrubbed(_now(ws, r)), back, fixing=fixing, worse=worse,
-                       last=_last_check(ws, worse))
+                       last=_last_check(ws, worse), recheck=recheck_of(ws))
 
 
 OWN_FILES = ("table", "mapped")  # results in the person's own format: no metric name
@@ -2019,7 +2097,8 @@ def store_result(ws: Workspace, session: StartSession,
     # report.html, the history line, then result.json: stopped half way (Ctrl-C), the saved
     # result is the old one, which the next run sees as not made from these marks (repair)
     write_replacing(ws.report_html, result_html(_scrubbed(r), fixing=_fixing(ws, r), worse=worse,
-                                                last=_last_check(ws, worse)))
+                                                last=_last_check(ws, worse),
+                                                recheck=recheck_of(ws)))
     if ws.result_html.is_file() and not ws.result_html.is_symlink():
         ws.result_html.unlink()
     _add_history_line(ws, r)

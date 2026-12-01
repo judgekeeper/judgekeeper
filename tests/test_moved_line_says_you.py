@@ -36,3 +36,15 @@ def test_a_better_judge_on_your_own_marks_says_it_agrees_with_you(marked, capsys
 def test_each_moved_line_has_a_you_form(kind):
     assert "people" not in check.MOVED_YOURS[kind] and "you" in check.MOVED_YOURS[kind]
     assert "people marking" in check.MOVED[kind]
+    assert "labels" not in " ".join(check.MOVED_YOURS.values())
+
+
+def test_too_early_to_tell_says_marks_when_they_are_yours():
+    """"These 40 labels" was said of the person's own marks too: they are marks; labels are
+    what the people marking brought (Label Studio)."""
+    from tests.test_label_studio_run import _g
+
+    assert check.moved_line(_g(20, 20, 18), None, yours=True) == (
+        "Too early to tell whether your LLM-as-a-judge moved. These 40 marks can't rule out a "
+        "drop of up to 27 points.")
+    assert "These 40 labels can't" in check.moved_line(_g(20, 20, 18), None)
