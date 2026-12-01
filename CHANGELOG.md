@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.5.1 (2026-11-30)
 
 - With a Label Studio prediction or a check in code, the lines that say "your check" no longer break early, and the "Old check" and "New check" heads of `check`'s table line up with their numbers.
 - `check` names the side that got better in its first line ("..., and it agrees with you more on the answers you passed."), or says "Compared with before: better." when both did. It said only "no drop bigger than 20 percentage points" while its table said Better.
@@ -19,7 +19,7 @@
 - An `id` in a JSONL results file that is not text or a number (`true`, `false`, a list or an object) stops with its line number, on the website's browser check too. It was read as the text "True" or "[1]" without a word. Numbers read as before, `1.0` as "1.0".
 - `--before` takes a copy of an MLflow store under any name, such as `old.db`, and its `sqlite:///...` address. Only a copy named `mlflow.db` was read, and the address was taken as a folder named "sqlite:".
 - On the answers page, a DeepEval conversation shows each turn under its role, and the answer says it is the conversation above. It showed the turns as JSON text over "(empty answer)".
-- On the answers page, the line that your last mark was not saved (a link that now opens the other page) stays until you mark an answer, not until you skip one, and a screen reader says it once, not twice.
+- On the answers page, the line "Your last mark was not saved: this link now opens the page for answers." (a steps tab whose link now opens the answers page) stays until you mark an answer, not until you skip one, and a screen reader says it once, not twice.
 - A plain run on results with new answers, too few of them marked to re-check, no longer says "there's nothing to compare" before it compares the grades: it says "Your eval wrote new answers, and your marks are on the old ones."
 - `check`'s line on whether your LLM-as-a-judge moved says "you" when the marks are yours (made on the page or brought with `--labels`), as the table above it does: "now agrees with you more than before, on the 60 answers you marked.", and "These 60 marks can't rule out a drop ...". Marks from Label Studio keep "the people marking" and "labels".
 - For a DeepEval run of conversations, "judgekeeper has read from your file" names each conversation's turns (or its scenario) and "the conversation itself", not a test case's input and actual_output.

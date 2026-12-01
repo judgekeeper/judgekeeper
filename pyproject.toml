@@ -1,6 +1,6 @@
 [project]
 name = "judgekeeper"
-version = "1.5.0"
+version = "1.5.1"
 description = "Check agents and chatbots with human judgment. Read. Measure. Fix. Re-check."
 readme = "README.md"
 license = "Apache-2.0"
