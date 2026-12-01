@@ -3717,17 +3717,21 @@ def result_next(ws: Workspace, r: dict | None, mark: str, fix: str, check: str, 
     """The plain run's Next step for the result `r` (without "Next: "), when no worse check
     is kept and no new grades wait to be checked or compared, with the lines said just before
     it: the one place this is decided, for the plain run (_result) and for `check` once it has
-    taken on a new LLM-as-a-judge (check.next_as_plain). `r` None: too few
-    marks for a result, so more marks (the plain run opens the page for them itself: `mark`
-    from anywhere else). The commands: `mark`, `fix`, `check` and the plain `run`, as the
+    taken on a new LLM-as-a-judge (check.next_as_plain). `r` None, or with no verdict: too
+    few marks for a result, so more marks (the plain run opens the page for them itself:
+    `mark` from anywhere else), or, when marks wait for the new LLM-as-a-judge's grades, those
+    grades first. The commands: `mark`, `fix`, `check` and the plain `run`, as the
     caller names them; `elsewhere`: the marks test a file a check read elsewhere
     (_checked_file). Then, or after a check given a file (check.next_in_file), the next change
     comes in a new results file (NEXT_SAME_FILE)."""
     from judgekeeper import check as checking
     from judgekeeper import fix as fixing
 
-    if r is None:
+    if r is None or r.get("verdict_level") is None and not (r.get("waiting") or r.get(
+            "only_wait")):
         return [], start_label.next_marks(ws, NEXT_MARK_MORE.format(command=mark))
+    if r.get("verdict_level") is None:  # too few for a result, as only the new grades count
+        return [], checking.WAIT_NEXT.format(run=checking.wait_run(ws))  # (Measure says so)
     step = report_page.next_step(r)
     only = bool(r.get("only_wait"))  # a new mark would only wait: no line asks for one
     if start_label.all_labeled(r) and step == "mark" and not only:  # none left to mark
