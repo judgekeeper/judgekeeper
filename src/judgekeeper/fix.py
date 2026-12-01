@@ -176,6 +176,14 @@ REGRADE = {
                  "through `deepeval test run`. It saves a new test_run_<date>.json in your "
                  "results folder."),
 }
+# A DeepEval conversation is matched as itself (its scenario and turns): a test case made from
+# its row is another answer. All conversations: this line; some: added to the one above.
+CONVERSATIONS = ("DeepEval: run the same conversations again (the same scenario and turns) "
+                 "with your metric's new rule and the same name, through `deepeval test run`. "
+                 f"`answer` in {ANSWERS} lists each one's turns. It saves a new "
+                 "test_run_<date>.json in your results folder.")
+SOME_CONVERSATIONS = ("For a row whose `answer` lists a conversation's turns, run the same "
+                      "conversation again (the same scenario and turns) instead.")
 OWN = f"Grade {ANSWERS} with your own code."
 # promptfoo: a ready config that grades the marked answers again (written as text: no YAML
 # parser; every value is a JSON string, which is also a YAML string)
@@ -2003,11 +2011,17 @@ def not_a_column(ws: Workspace) -> list[str]:
 
 
 def regrade_line(tool: str | None, run: str = f"run `judgekeeper fix {NEW_RECORDS}`",
-                 file: str | None = None, columns=TABLE_COLUMNS) -> str:
+                 file: str | None = None, columns=TABLE_COLUMNS,
+                 conversations: str = "none") -> str:
     """How to grade the marked answers again with the person's own eval tool (`run`: the
     step that gives `fix` the new records, Talk.run); for a format of its own, `file` is the
     results file read at the start; for a table, `columns` are its question, answer and
-    grade columns (table_columns)."""
+    grade columns (table_columns); for DeepEval, whether "all", "some" or "none" of the
+    marked answers are conversations (conversations_marked)."""
+    if tool == "deepeval" and conversations == "all":
+        return CONVERSATIONS
+    if tool == "deepeval" and conversations == "some":
+        return f"{REGRADE['deepeval']} {SOME_CONVERSATIONS}"
     if tool == "records":
         return RECORD_AGAIN.format(run=run)
     if tool == "mapped" and file:
@@ -2015,6 +2029,14 @@ def regrade_line(tool: str | None, run: str = f"run `judgekeeper fix {NEW_RECORD
     if tool == "table":
         return f"{OWN} {TABLE.format(names=', '.join(f'`{c}`' for c in columns))}"
     return REGRADE.get(tool or "", OWN)
+
+
+def conversations_marked(ws: Workspace) -> str:
+    """Whether "all", "some" or "none" of the marked answers are DeepEval conversations
+    (start_label.conversation_text), as marked-answers.csv holds them."""
+    m = Marks(ws)
+    said = [conversation_text(m.rows.get(i, {})) is not None for i in m.person]
+    return "none" if not any(said) else "all" if all(said) else "some"
 
 
 def table_columns(ws: Workspace) -> tuple[str, ...]:
@@ -2212,7 +2234,8 @@ def _next_regrade(talk: Talk, ws: Workspace, tool: str | None, first: str | None
     steps = (regrade_steps(ws, talk.program("fix"), away=talk.away()) if tool == "promptfoo"
              else None)
     talk.para(steps or regrade_line(tool, talk.run(NEW_RECORDS), _first_file(ws),
-                                    _kept_columns(ws) if tool == "table" else TABLE_COLUMNS))
+                                    _kept_columns(ws) if tool == "table" else TABLE_COLUMNS,
+                                    conversations_marked(ws) if tool == "deepeval" else "none"))
     if steps:  # a ready config: the steps above are the whole way
         for line in not_a_column(ws):
             talk.para(line)

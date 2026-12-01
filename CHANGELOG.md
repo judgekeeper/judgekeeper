@@ -27,7 +27,7 @@
 - After a check found your new LLM-as-a-judge worse, the result page the marking page serves says to go back to the old one, as report.html does, not "Nothing more to do".
 - New answers in an older results file you named are said to be in that file, not in "your newest results".
 - New answers that come with other grades from the same LLM-as-a-judge wait until "the new grades are checked", and the Next line says to check the new grades, not "your changed LLM-as-a-judge".
-- The file given with `--labels` is never said to be a results file under other column names that "was not read". A newer results file under other column names is named on later runs too, not only on the first.
+- The file given with `--labels` is never said to be a results file under other column names that "was not read", on that run or any later one. A newer results file under other column names is named on later runs too, not only on the first.
 - The reference says which files a `--before` run writes again, as a plain run does.
 - The reference says when `check` says whether your check moved, what a `--before` run keeps, and that a number or code in the answer that changed on every row is left out.
 - Damaged lines in `.judgekeeper/marks.jsonl` (a byte that is not UTF-8, a NUL, a line that is not JSON) are said by their line numbers, as in the steps marks file: "Lines 82, 83 and 84 of .judgekeeper/marks.jsonl are not marks judgekeeper can read; they are left out." With no LLM-as-a-judge grades, and on `judgekeeper fix`, they were left out without a word.
@@ -47,6 +47,8 @@
 - `judgekeeper steps` run again with nothing changed after a rename says the same lines as the run before (`Since the last check (then "agent-v2")` and its numbers). It said nothing under the new name. `result.json` keeps the earlier name in `compared_with`.
 - A DeepEval conversation shown again on the answers page ("You saw this answer before") shows its turns under their roles, as the first time. It showed only the scenario over "(empty answer)".
 - A DeepEval conversation's answer on the result page, in `report.html` and in `fix`'s `marked-answers.csv` and `mistakes.md` is its turns, one `role: text` line each. It was empty.
+- `judgekeeper check` that takes on a new LLM-as-a-judge whose result still needs work says "Your result is now: your LLM-as-a-judge needs work." and sends you to `judgekeeper fix`, as the next plain run does. It said "Next: nothing to do", with no result line when the result needed work before too.
+- `judgekeeper fix` on a DeepEval run of conversations says to run the same conversations again (the same scenario and turns) with the new rule. It said to make a test case from each row of `marked-answers.csv`, and a run made that way held none of the marked conversations.
 
 ## 1.5.0 (2026-11-28)
 

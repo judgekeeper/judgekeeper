@@ -297,6 +297,8 @@ class Marks:
     # Fail mark's line (a skip before it is not one)
     fresh_mark: dict[str, int] = field(default_factory=dict)  # answer id -> its first Pass or
     # Fail mark's line after its last mark that is neither (taken back, or skipped)
+    labels_files: list[str] = field(default_factory=list)  # the base names of the files
+    # given with --labels, from every imported line (its "from"), first seen first
 
     def counted(self) -> dict[str, str]:
         """{answer id: "pass" or "fail"}: the marks that count."""
@@ -353,7 +355,7 @@ def read(path: str | Path) -> Marks:
                    repeats=dict(m.repeats), slots=set(m.slots), slot_mark=dict(m.slot_mark),
                    line_of=dict(m.line_of), first_mark=dict(m.first_mark),
                    unreadable_at=list(m.unreadable_at),
-                   fresh_mark=dict(m.fresh_mark))
+                   fresh_mark=dict(m.fresh_mark), labels_files=list(m.labels_files))
 
 
 def _parse(lines: list[str | None]) -> Marks:
@@ -380,6 +382,10 @@ def _parse(lines: list[str | None]) -> Marks:
                 out.slot_mark[x["slot"]] = x["mark"]
             _timed(out, x, last_at, own=False)
         elif _stamped(x):
+            source = x.get("from")
+            if (x["by"] in IMPORTED_BY and isinstance(source, str) and source
+                    and source != FROM_RESULTS and source not in out.labels_files):
+                out.labels_files.append(source)
             before = out.last.get(x["id"])
             if x.get("after_result") is True and x["id"] not in was:
                 was[x["id"]] = before and before["mark"]

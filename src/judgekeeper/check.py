@@ -187,6 +187,7 @@ NEW_RESULTS = "<new results file>"
 # After a check took on the new judge and the overall result changed (start_label.VERDICTS)
 RESULT_NOW = "Your result is now: {verdict}"
 NEXT_EARLY = "the result after this change is too early to tell. Mark more answers with `{mark}`."
+NEXT_FIX = "to improve your LLM-as-a-judge's rule, run `{command}`."  # needs work (front's)
 # after grades taken in (took_left): no change to say
 NEXT_TOOK_EARLY = "your result is too early to tell. Mark more answers with `{mark}`."
 NEXT_EVAL = "Next: run your eval again, then run `{command}`."
@@ -693,6 +694,14 @@ def _next_change(state: State) -> str:
     if _new_file(state):
         return f"{program('check')} {NEW_RESULTS}"
     return _command(state)
+
+
+def _fix_command(state: State) -> str:
+    """`fix` for this project, as the plain run names it (front._fix_command): the folder when
+    it is one other than this; given a results file, `fix` finds the project from here."""
+    if given_results(state.path):
+        return program("fix")
+    return _command(state).replace(program("check"), program("fix"), 1)
 
 
 def _next_same(state: State) -> str:
@@ -2321,7 +2330,8 @@ def full(path: str, said: Said, pass_if: str | None = None) -> int:
             mark=mark, command=again))
     after = (_saved_result(state.ws) or _from_marks(state.ws)) if not held else None
     level = (after or {}).get("verdict_level")
-    if after and level and level != (before or {}).get("verdict_level"):
+    needs_work = then is None and level == "not_gate"  # taken on, and still work to do: fix
+    if after and level and (level != (before or {}).get("verdict_level") or needs_work):
         said.say(RESULT_NOW.format(verdict=_verdict_words(after)))
         if after.get("written_from") and fresh is None:  # else said with the numbers above
             said.say(written_from(old, new))
@@ -2332,6 +2342,8 @@ def full(path: str, said: Said, pass_if: str | None = None) -> int:
         then = "Next: " + wait.format(run=wait_run(state.ws))
     elif then is None and level in ("check", "too_early"):  # nothing to do is not so
         then = "Next: " + next_marks(state.ws, NEXT_EARLY.format(mark=mark))
+    elif needs_work:  # as the plain run says (front.NEXT_FIX)
+        then = "Next: " + NEXT_FIX.format(command=_fix_command(state))
     said.say(then or _next_same(state))
     return EXIT_WORSE if big else EXIT_OK  # exit 1 only on a drop over NO_DROP points
 
